@@ -1,0 +1,63 @@
+// Cloudflare Workers entry for engeznafsak.com.
+// Static files (dist/) are served by Workers Assets; this Worker only runs for
+// /api/* and /__/auth/*, reproducing the routing that vercel.json gave on Vercel.
+import { runVercelHandler, type VercelHandler } from "./vercel-adapter";
+
+import aiTestKey from "../api/ai/test-key";
+import authDnsStatus from "../api/auth/dns-status";
+import deepseekStatus from "../api/deepseek/status";
+import dnsStatus from "../api/dns/status";
+import examinerLlm from "../api/examiner/llm";
+import geminiChat from "../api/gemini/chat";
+import geminiPrioritize from "../api/gemini/prioritize";
+import health from "../api/health";
+import apiIndex from "../api/index";
+import scholarCorrectPaper from "../api/scholar/correct-paper";
+import scholarGrade from "../api/scholar/grade";
+import scholarParsePaper from "../api/scholar/parse-paper";
+
+const FIREBASE_AUTH_ORIGIN = "https://engez-nafsak.firebaseapp.com";
+
+const exactRoutes: Record<string, VercelHandler> = {
+  "/api/examiner/llm": examinerLlm,
+  "/api/scholar/grade": scholarGrade,
+  "/api/scholar/parse-paper": scholarParsePaper,
+  "/api/scholar/correct-paper": scholarCorrectPaper,
+  "/api/gemini/chat": geminiChat,
+  "/api/gemini/prioritize": geminiPrioritize,
+  "/api/health": health,
+  "/api/auth/dns-status": authDnsStatus,
+  "/api/dns/status": dnsStatus,
+  "/api/deepseek/status": deepseekStatus,
+  "/api/ai/test-key": aiTestKey,
+};
+
+function pickHandler(pathname: string): VercelHandler {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (exactRoutes[path]) return exactRoutes[path];
+  if (path.startsWith("/api/examiner/")) return examinerLlm;
+  return apiIndex;
+}
+
+const API_NO_CACHE: Record<string, string> = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+  Pragma: "no-cache",
+  Expires: "0",
+};
+
+export default {
+  async fetch(request: Request, env: any, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+
+    // Firebase Auth helper pages (vercel.json rewrite /__/auth/* -> firebaseapp.com)
+    if (url.pathname.startsWith("/__/auth/")) {
+      return fetch(new Request(FIREBASE_AUTH_ORIGIN + url.pathname + url.search, request));
+    }
+
+    if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+      return runVercelHandler(pickHandler(url.pathname), request, ctx, API_NO_CACHE);
+    }
+
+    return env.ASSETS.fetch(request);
+  },
+};
