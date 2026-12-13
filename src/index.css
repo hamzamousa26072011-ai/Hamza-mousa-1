@@ -89,7 +89,6 @@
   --shadow-xl: var(--sh-lg);
   --shadow-2xl: var(--sh-lg);
   --shadow-pop: var(--sh-pop);
-  --shadow-card: var(--sh-card);
 }
 
 /* Dark: the desk at night. Surfaces step up, depth comes from steps and hairlines. */
@@ -128,9 +127,7 @@ html.theme-dark {
   --sh-md: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.5);
   --sh-lg: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 2px 6px rgb(0 0 0 / 0.35), 0 24px 56px -16px rgb(0 0 0 / 0.7);
   --sh-pop: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 3px rgb(0 0 0 / 0.4), 0 12px 28px -8px rgb(0 0 0 / 0.6);
-  --sh-drop: rgb(0 0 0 / 0.45);
-  --sh-card: inset 0 1px 0 rgb(255 255 255 / 0.035), 0 1px 2px rgb(0 0 0 / 0.45), 0 10px 28px -8px rgb(0 0 0 / 0.6);
-  --sh-hover: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 2px 4px rgb(0 0 0 / 0.4), 0 18px 40px -10px rgb(0 0 0 / 0.75);
+  --sh-hover: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 2px 4px rgb(0 0 0 / 0.3), 0 14px 32px -10px rgb(0 0 0 / 0.6);
   --scrim: rgb(0 4 8 / 0.7);
 }
 
@@ -169,9 +166,7 @@ html.theme-light {
   --sh-md: 0 1px 2px rgb(92 64 38 / 0.05), 0 8px 24px -8px rgb(92 64 38 / 0.14);
   --sh-lg: 0 2px 6px rgb(92 64 38 / 0.06), 0 24px 56px -16px rgb(92 64 38 / 0.24);
   --sh-pop: 0 1px 3px rgb(92 64 38 / 0.08), 0 12px 28px -8px rgb(92 64 38 / 0.2);
-  --sh-drop: rgb(92 64 38 / 0.16);
-  --sh-card: 0 1px 2px rgb(92 64 38 / 0.07), 0 8px 24px -8px rgb(92 64 38 / 0.2);
-  --sh-hover: 0 2px 4px rgb(92 64 38 / 0.08), 0 16px 36px -10px rgb(92 64 38 / 0.3);
+  --sh-hover: 0 2px 4px rgb(92 64 38 / 0.06), 0 14px 32px -10px rgb(92 64 38 / 0.2);
   --scrim: rgb(59 36 24 / 0.4);
 }
 
@@ -690,11 +685,9 @@ html {
    One rule per level. Surfaces separate with a border first and a shadow second.
    Tokens: --sh-sm panels, --sh-md raised, --sh-lg dialogs, --sh-pop menus, --sh-hover. */
 
-/* Every top-level card on a page sits on a soft shadow. Cards nested inside
-   another card stay flat so depth never stacks up. */
-main [class*="bg-card"]:is([class*="rounded-xl"], [class*="rounded-2xl"], [class*="rounded-3xl"]):not([class*="bg-card"] [class*="bg-card"]):not(button):not(a),
-.panel {
-  box-shadow: var(--sh-card);
+/* Main panels carry the lightest shadow. Small cards rely on their border alone. */
+main [class*="bg-card"][class*="rounded-3xl"] {
+  box-shadow: var(--sh-sm);
 }
 
 /* Floating layers sit clearly above the page. */
@@ -737,10 +730,8 @@ a[class*="bg-accent"]:not([class*="bg-accent-soft"]):not([class*="bg-accent/"]) 
   /* Interactive cards deepen their shadow. They do not move. */
   button[class*="bg-card"]:not(:disabled):hover,
   a[class*="bg-card"]:hover,
-  [class*="bg-card"][class*="cursor-pointer"]:hover,
-  button.panel:hover {
+  [class*="bg-card"][class*="cursor-pointer"]:hover {
     box-shadow: var(--sh-hover);
-    border-color: var(--line-strong);
   }
   button[class*="bg-accent"]:not([class*="bg-accent-soft"]):not([class*="bg-accent/"]):not(:disabled):hover {
     box-shadow: var(--sh-sm);
