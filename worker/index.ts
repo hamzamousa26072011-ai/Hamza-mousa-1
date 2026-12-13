@@ -3,7 +3,10 @@
 // /api/* and /__/auth/*, reproducing the routing that vercel.json gave on Vercel.
 import { runVercelHandler, type VercelHandler } from "./vercel-adapter";
 
+import aiPlanTasks from "../api/ai/plan-tasks";
+import aiPlannerChat from "../api/ai/planner-chat";
 import aiTestKey from "../api/ai/test-key";
+import aiTranscribe from "../api/ai/transcribe";
 import authDnsStatus from "../api/auth/dns-status";
 import deepseekStatus from "../api/deepseek/status";
 import dnsStatus from "../api/dns/status";
@@ -16,7 +19,7 @@ import scholarCorrectPaper from "../api/scholar/correct-paper";
 import scholarGrade from "../api/scholar/grade";
 import scholarParsePaper from "../api/scholar/parse-paper";
 
-const FIREBASE_AUTH_ORIGIN = "https://engez-nafsak.firebaseapp.com";
+const FIREBASE_AUTH_ORIGIN = "https://engeznafsak-web.firebaseapp.com";
 
 const exactRoutes: Record<string, VercelHandler> = {
   "/api/examiner/llm": examinerLlm,
@@ -30,12 +33,21 @@ const exactRoutes: Record<string, VercelHandler> = {
   "/api/dns/status": dnsStatus,
   "/api/deepseek/status": deepseekStatus,
   "/api/ai/test-key": aiTestKey,
+  "/api/ai/plan-tasks": aiPlanTasks,
+  "/api/ai/planner-chat": aiPlannerChat,
+  "/api/ai/transcribe": aiTranscribe,
 };
+
+// Routes the app never serves from the Worker. They answer 404 so the page treats them as
+// unavailable, instead of the catch-all handler returning a fake "online" 200 that looks like data.
+const unavailable: VercelHandler = (_req, res) => res.status(404).json({ error: "Not found" });
+const unavailablePrefixes = ["/api/ai/", "/api/user/", "/api/security/"];
 
 function pickHandler(pathname: string): VercelHandler {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (exactRoutes[path]) return exactRoutes[path];
   if (path.startsWith("/api/examiner/")) return examinerLlm;
+  if (unavailablePrefixes.some((p) => path.startsWith(p))) return unavailable;
   return apiIndex;
 }
 

@@ -1,33 +1,34 @@
-import React from "react";
-import { 
-  Flame, 
-  ArrowRight, 
-  Play, 
-  Pause,
-  RotateCcw,
-  Clock, 
-  BookOpen, 
-  Target,
-  FileCheck,
-  CheckCircle2,
-  Sparkles,
-  Award,
-  Brain,
-  Coffee,
-  Trees,
-  GraduationCap,
-  Compass,
-  Zap,
-  CheckSquare,
-  TrendingUp,
-  CalendarClock,
+import React, { useMemo } from "react";
+import { motion } from "motion/react";
+import {
   CalendarCheck,
-  Timer
+  CalendarClock,
+  ChevronRight,
+  Compass,
+  GraduationCap,
+  ListChecks,
+  Moon,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Sun,
+  Sunset,
 } from "lucide-react";
-import { Task } from "../types";
+import { ExamItem, HabitDayLog, HabitItem, PlannerTask } from "../types";
+import PageHeader from "./ui/PageHeader";
+import CountUp from "./ui/CountUp";
+import { PenCheckbox, PenCircle } from "./ui/pen";
+import { EASE } from "../lib/motion";
 
 interface DashboardTabProps {
-  tasks: Task[];
+  plannerTasks: PlannerTask[];
+  onTogglePlannerTask: (id: string) => void;
+  onStartTaskInTimer: (minutes: number, title: string) => void;
+  exams: ExamItem[];
+  habits: HabitItem[];
+  habitLogs: Record<string, HabitDayLog>;
+  onUpdateHabitLogs: (logs: Record<string, HabitDayLog>) => void;
   focusModeActive: boolean;
   focusTimeRemaining: string;
   focusMinutesSelected: number;
@@ -35,563 +36,490 @@ interface DashboardTabProps {
   onPauseFocus?: () => void;
   onResetFocus?: () => void;
   onStopFocus: () => void;
-  onNavigateTab: (tab: string) => void;
-  streak: number;
   isPaused?: boolean;
   focusSessionsCount?: number;
+  focusMinutesThisWeek?: number;
+  onNavigateTab: (tab: string) => void;
+  streak: number;
+  subjectsCount?: number;
   themeMode?: "light" | "dark";
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
+const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/** An exam's date and time as one local Date, or null when the date cannot be read. */
+function examMoment(e: ExamItem): Date | null {
+  if (!e.examDate) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(e.examDate);
+  if (m) {
+    const [h, min] = (e.examTime || "00:00").split(":").map((v) => parseInt(v, 10));
+    return new Date(+m[1], +m[2] - 1, +m[3], Number.isFinite(h) ? h : 0, Number.isFinite(min) ? min : 0);
+  }
+  const d = new Date(e.examDate);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+const formatMinutes = (mins: number) => {
+  if (!mins || mins < 1) return "No estimate";
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+};
+
+const clockToSeconds = (clock: string) => {
+  const parts = clock.split(":").map((v) => parseInt(v, 10) || 0);
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return 0;
+};
+
+const trimHours = (clock: string) => (clock.startsWith("00:") ? clock.slice(3) : clock);
+
+const SLOT_ORDER: Record<string, number> = { Morning: 0, Afternoon: 1, Evening: 2 };
+const SLOT_ICON = { Morning: Sun, Afternoon: Sunset, Evening: Moon } as const;
+
+function Card({
+  title,
+  aside,
+  children,
+  index = 0,
+  className = "",
+}: {
+  title: string;
+  aside?: React.ReactNode;
+  children: React.ReactNode;
+  index?: number;
+  className?: string;
+}) {
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.38, ease: EASE, delay: 0.04 + index * 0.05 }}
+      className={`rounded-2xl border border-line bg-card p-5 ${className}`}
+    >
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold text-ink">{title}</h2>
+        {aside}
+      </div>
+      {children}
+    </motion.section>
+  );
+}
+
+function TextLink({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex items-center gap-1 text-[13px] text-ink-3 transition-colors duration-150 hover:text-ink"
+    >
+      {children}
+      <ChevronRight size={14} />
+    </button>
+  );
+}
+
+function EmptyState({ title, body, action }: { title: string; body: string; action: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-start gap-3 py-2">
+      <div>
+        <p className="text-sm font-medium text-ink">{title}</p>
+        <p className="mt-1 max-w-[44ch] text-[13px] leading-relaxed text-ink-3">{body}</p>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+const secondaryButton =
+  "inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-[13px] font-medium text-ink-2 transition-colors duration-150 hover:bg-well hover:text-ink";
+const primaryButton =
+  "inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover active:scale-[0.98]";
+
 export default function DashboardTab({
-  tasks,
+  plannerTasks,
+  onTogglePlannerTask,
+  onStartTaskInTimer,
+  exams,
+  habits,
+  habitLogs,
+  onUpdateHabitLogs,
   focusModeActive,
   focusTimeRemaining,
   focusMinutesSelected,
   onStartFocus,
   onPauseFocus,
   onResetFocus,
-  onStopFocus,
-  onNavigateTab,
-  streak,
   isPaused = false,
   focusSessionsCount = 0,
-  themeMode = "dark"
+  focusMinutesThisWeek = 0,
+  onNavigateTab,
+  streak,
 }: DashboardTabProps) {
+  const now = new Date();
+  const todayKey = ymd(now);
+  const dateTitle = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
-  const isLight = themeMode === "light";
+  // ---- tasks ----
+  const tasks = useMemo(() => {
+    return [...plannerTasks].sort((a, b) => {
+      if (a.completed !== b.completed) return a.completed ? 1 : -1;
+      const slot = (SLOT_ORDER[a.timeSlot] ?? 1) - (SLOT_ORDER[b.timeSlot] ?? 1);
+      if (slot !== 0) return slot;
+      return (a.createdAt || "").localeCompare(b.createdAt || "");
+    });
+  }, [plannerTasks]);
+  const doneCount = plannerTasks.filter((t) => t.completed).length;
+  const leftCount = plannerTasks.length - doneCount;
+  const shownTasks = tasks.slice(0, 6);
 
-  // Calculations for progress indicators
-  const totalTasks = tasks.length;
-  const completedTasks = tasks.filter(t => t.completed).length;
-  const progressPercent = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-  const pendingTasks = tasks.filter(t => !t.completed);
+  // ---- next exam ----
+  const nextExam = useMemo(() => {
+    const cutoff = Date.now() - 3 * 3600 * 1000;
+    return (
+      exams
+        .filter((e) => !e.isCompleted)
+        .map((e) => ({ exam: e, at: examMoment(e) }))
+        .filter((x): x is { exam: ExamItem; at: Date } => !!x.at && x.at.getTime() >= cutoff)
+        .sort((a, b) => a.at.getTime() - b.at.getTime())
+    );
+  }, [exams]);
+  const upcoming = nextExam[0];
+  const daysToExam = upcoming ? Math.round((startOfDay(upcoming.at) - startOfDay(now)) / 86400000) : null;
+  const examWord = daysToExam === 0 ? "Today" : daysToExam === 1 ? "Tomorrow" : null;
+  // Subject and paper code add information only when they differ from the exam's own name.
+  const examMeta = upcoming
+    ? [upcoming.exam.subject, upcoming.exam.paperCode]
+        .filter((v): v is string => !!v && v !== (upcoming.exam.title || upcoming.exam.subject))
+        .join(" · ")
+    : "";
 
-  // Render priority bullet styles
-  const getPriorityStyle = (priority: string) => {
-    if (isLight) {
-      switch (priority) {
-        case "Urgent/High":
-          return "bg-[#F5E2E2] text-[#B85C5C] border border-[#F5E2E2]";
-        case "Scheduled":
-          return "bg-[#FFF1EC] text-[#C96F55] border border-[#E8D7C9]";
-        default:
-          return "bg-[#E3EEE5] text-[#66856D] border border-[#C5DAC9]";
-      }
-    }
-    switch (priority) {
-      case "Urgent/High":
-        return "bg-rose-500/15 text-rose-300 border border-rose-500/30";
-      case "Scheduled":
-        return "bg-[#C96F55]/20 text-[#E0C6B5] border border-[#C96F55]/30";
-      default:
-        return "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
-    }
+  // ---- habits ----
+  const todayLog = habitLogs?.[todayKey];
+  const habitDone = (id: string) => !!todayLog?.completedHabits?.[id];
+  const habitsDoneCount = habits.filter((h) => habitDone(h.id)).length;
+  const toggleHabit = (id: string) => {
+    const current: HabitDayLog = habitLogs?.[todayKey] ?? { completedHabits: {} };
+    onUpdateHabitLogs({
+      ...habitLogs,
+      [todayKey]: {
+        ...current,
+        completedHabits: { ...current.completedHabits, [id]: !current.completedHabits?.[id] },
+      },
+    });
   };
 
+  // ---- timer ----
+  const totalSeconds = Math.max(1, focusMinutesSelected * 60);
+  const remainingSeconds = clockToSeconds(focusTimeRemaining);
+  const elapsed = Math.min(1, Math.max(0, 1 - remainingSeconds / totalSeconds));
+  const timerRunning = focusModeActive;
+  const timerStarted = timerRunning || isPaused;
+
+  // ---- header line ----
+  const summary: string[] = [];
+  if (plannerTasks.length > 0) {
+    summary.push(leftCount === 0 ? "All tasks done" : `${leftCount} ${leftCount === 1 ? "task" : "tasks"} left`);
+  }
+  if (upcoming) {
+    const label = upcoming.exam.title || upcoming.exam.subject || "Exam";
+    summary.push(daysToExam === 0 ? `${label} today` : daysToExam === 1 ? `${label} tomorrow` : `${label} in ${daysToExam} days`);
+  }
+
+  const weekMinutes = Math.max(0, Math.round(focusMinutesThisWeek));
+  const weekLabel = weekMinutes >= 60 ? `${Math.floor(weekMinutes / 60)}h ${weekMinutes % 60}m` : `${weekMinutes}m`;
+
   return (
-    <div className="space-y-6 md:space-y-8 animate-fade-in">
-      {/* 1. SEAMLESS TOP GREETING BANNER WITH DYNAMIC METRICS */}
-      <div className={`relative overflow-hidden ${
-        isLight 
-          ? "bg-[#FFFFFF] border border-[#E8D7C9] text-[#1D1D1B] shadow-2xs" 
-          : "bg-[#0A0714]/85 border border-white/10 text-white shadow-[0_12px_40px_-10px_rgba(0,0,0,0.85)] backdrop-blur-2xl"
-      } p-6 md:p-8 rounded-3xl flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6`}>
-        
-        {/* Ambient background glow inside cards in dark mode */}
-        {!isLight && (
-          <>
-            <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-br from-[#8B5CF6]/20 via-[#A855F7]/15 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
-            <div className="absolute -left-10 -bottom-10 w-52 h-52 bg-[#7C3AED]/15 rounded-full blur-3xl pointer-events-none -z-10" />
-          </>
-        )}
-        
-        <div>
-          <div className="flex items-center gap-2">
-            <span className={`text-xs font-mono font-bold tracking-widest uppercase flex items-center gap-1.5 ${
-              isLight 
-                ? "text-[#C25E42] bg-[#FFF2ED] border border-[#F2D5CA]" 
-                : "text-[#C084FC] bg-[#8B5CF6]/15 border border-[#8B5CF6]/35"
-            } px-2.5 py-1 rounded-lg`}>
-              <Sparkles size={13} className={isLight ? "text-[#C25E42]" : "text-[#A855F7]"} />
-              <span>ENGEZ NAFSAK ACADEMY</span>
-            </span>
-            <span className={`${
-              isLight 
-                ? "text-[#4D7C5B] bg-[#EBF4ED] border border-[#D3E6D7]" 
-                : "text-emerald-400 bg-emerald-500/15 border border-emerald-500/30"
-            } px-2.5 py-1 rounded-lg text-[10px] font-mono tracking-wider font-bold flex items-center gap-1.5`}>
-              <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-ping" />
-              <span>STUDY ACTIVE</span>
-            </span>
-          </div>
-
-          <h1 className={`text-3xl md:text-4xl font-extrabold ${isLight ? "text-[#1A1614]" : "text-white"} mt-3 tracking-tight`}>
-            Yalla, <span className={`${isLight ? "bg-gradient-to-r from-[#C25E42] via-[#D97757] to-[#C25E42]" : "bg-gradient-to-r from-[#A855F7] via-[#C084FC] to-[#DDD6FE]"} text-transparent bg-clip-text font-black inline-block`}>engez nafsak</span> today! ⚡
-          </h1>
-          <p className={`text-sm md:text-base mt-2 tracking-tight flex flex-wrap items-center gap-3 font-semibold ${
-            isLight ? "text-[#82776E]" : "text-[#C4B5FD]/75"
-          }`}>
-            <span className={isLight ? "text-[#82776E] font-medium" : "text-[#B8AFA6] font-medium"}>
-              A road to a better life without procrastination 🚀
-            </span>
-          </p>
-        </div>
-
-        {/* Global Streak / Focus Counter Block */}
-        <div className={`flex items-center gap-4 ${
-          isLight 
-            ? "bg-[#FFFFFF] border border-[#EBE4DC] shadow-xs" 
-            : "bg-[#101322] border border-white/10 shadow-[0_10px_30px_rgba(0,0,0,0.6)] backdrop-blur-xl"
-        } px-5 py-3.5 rounded-2xl self-stretch lg:self-auto justify-around lg:justify-start`}>
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-orange-500 text-white shadow-xs flex items-center justify-center">
-              <Flame size={22} className="fill-current animate-bounce" />
-            </div>
-            <div>
-              <p className={`text-[9px] font-mono ${isLight ? "text-[#82776E]" : "text-[#C4B5FD]/75"} uppercase tracking-tight font-bold`}>Streak</p>
-              <h3 className={`text-lg font-black ${isLight ? "text-[#1A1614]" : "text-white"}`}>{streak} Days</h3>
-            </div>
-          </div>
-          
-          <div className={`w-px h-10 ${isLight ? "bg-[#EBE4DC]" : "bg-white/10"}`} />
-
-          <div className="flex items-center gap-3">
-            <div className={`w-11 h-11 rounded-xl ${isLight ? "bg-[#C25E42]" : "bg-[#8B5CF6] shadow-lg shadow-[#8B5CF6]/30"} text-white shadow-xs flex items-center justify-center`}>
-              <Award size={22} className="animate-pulse" />
-            </div>
-            <div>
-              <p className={`text-[9px] font-mono ${isLight ? "text-[#82776E]" : "text-[#C4B5FD]/75"} uppercase tracking-tight font-bold`}>Focus Blocks</p>
-              <h3 className={`text-lg font-black ${isLight ? "text-[#1A1614]" : "text-white"}`}>{focusSessionsCount} Done</h3>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. THE ULTIMATE BENTO GRID WORKSPACE */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5 sm:gap-6">
-        
-        {/* TIER A: AI PRIORITIZER TASK MATRIX (Spans 4 Columns on desktop, 1 on tablet) */}
-        <div className={`md:col-span-1 lg:col-span-4 ${
-          isLight 
-            ? "bg-[#FFFFFF] border border-[#E8D7C9] shadow-2xs" 
-            : "bg-[#0A0714]/85 border border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl"
-        } rounded-3xl p-6 flex flex-col justify-between relative overflow-hidden h-fit md:min-h-[300px]`}>
-          {!isLight && <div className="absolute top-0 right-0 w-32 h-32 bg-[#8B5CF6]/10 rounded-full blur-2xl pointer-events-none" />}
-          
-          <div>
-            <div className={`flex justify-between items-center mb-5 border-b ${isLight ? "border-[#E8D7C9]" : "border-white/10"} pb-3`}>
-              <div>
-                <h2 className={`text-md font-bold ${isLight ? "text-[#1D1D1B]" : "text-white"} tracking-wide font-sans`}>Your Tasks</h2>
-                <p className={`text-[10px] font-mono ${isLight ? "text-[#C96F55]" : "text-[#C084FC]"} uppercase tracking-wider font-semibold`}>Priority Action Queue</p>
-              </div>
-              <button 
-                onClick={() => onNavigateTab("habits")}
-                id="dashboard-go-habits-btn"
-                className={`p-1.5 rounded-lg ${
-                  isLight 
-                    ? "hover:bg-[#F0EEE8] text-[#C96F55] hover:text-[#B85F48]" 
-                    : "hover:bg-[#1A1432] text-[#C4B5FD] hover:text-white"
-                } transition-all cursor-pointer flex items-center gap-1.5 text-xs font-mono font-bold`}
-              >
-                <span>View habits</span>
-                <ArrowRight size={14} className={isLight ? "text-[#C96F55]" : ""} />
-              </button>
-            </div>
-
-            {/* Micro Task Queue */}
-            <div className="space-y-3 max-h-[170px] overflow-y-auto pr-1">
-              {tasks.length === 0 ? (
-                <div className={`p-8 text-center ${
-                  isLight ? "text-[#77736B] border border-dashed border-[#E8D7C9] bg-[#FAF8F5]" : "text-[#C4B5FD]/75 border border-dashed border-white/10 bg-[#120E22]"
-                } rounded-2xl`}>
-                  <p className="text-xs font-mono">No assignments today.</p>
-                  <p className={`text-[10px] mt-1 ${isLight ? "text-[#9B9890]" : "text-[#8B82A8]"}`}>You're all caught up!</p>
-                </div>
-              ) : (
-                tasks.slice(0, 3).map((task) => (
-                  <div 
-                    key={task.id}
-                    className={`p-3 rounded-2xl border transition duration-300 relative group flex gap-3 items-start ${
-                      isLight 
-                        ? "border-[#E8D7C9] bg-[#FAF8F5]" 
-                        : "border-white/10 bg-[#120E22]"
-                    } ${task.completed ? "opacity-60" : ""}`}
-                  >
-                    <div className="pt-0.5 shrink-0">
-                      <div className={`w-2 h-2 rounded-full ${
-                        task.completed ? "bg-slate-400" : (isLight ? "bg-[#C96F55]" : "bg-[#8B5CF6]")
-                      }`} />
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      <h4 className={`text-xs font-semibold ${isLight ? "text-[#1D1D1B]" : "text-white"} block truncate ${task.completed ? "line-through text-[#857C74]" : ""}`}>
-                        {task.title}
-                      </h4>
-                      <div className="flex items-center gap-2 mt-2">
-                        <span className={`text-[9px] font-mono ${
-                          isLight 
-                            ? "text-[#77736B] bg-[#FFFFFF] border border-[#E8D7C9]" 
-                            : "text-[#C4B5FD] bg-[#0A0714] border border-white/10"
-                        } px-2 py-0.5 rounded max-w-[120px] truncate`}>
-                          {task.subject}
-                        </span>
-                        <span className={`text-[8px] font-mono px-2 py-0.5 rounded ${getPriorityStyle(task.priority)}`}>
-                          {task.priority.replace("/High", "")}
-                        </span>
-                        {task.dueDate && (
-                          <span className={`text-[8px] font-mono ${isLight ? "text-[#C96F55]" : "text-[#C084FC]"} font-extrabold flex items-center gap-1 max-w-[110px] truncate`}>
-                            <span className="shrink-0 text-[10px]">⏱️</span>
-                            <span className="truncate">{task.dueDate.split("-").slice(1).join("/")} {task.dueTime}</span>
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          <button
-            onClick={() => onNavigateTab("habits")}
-            id="dashboard-open-habits-btn"
-            className={`w-full py-2.5 mt-4 ${
-              isLight 
-                ? "bg-[#F0EEE8] hover:bg-[#E8D7C9] text-[#1D1D1B] border border-[#E8D7C9]" 
-                : "bg-[#120E22] hover:bg-[#1A1432] text-white border border-white/10"
-            } rounded-xl text-xs font-mono font-bold tracking-wider uppercase transition-all cursor-pointer flex items-center justify-center gap-2`}
-          >
-            <span>Open Habit Tracker</span>
-            <ArrowRight size={14} strokeWidth={2.5} className={isLight ? "text-[#C96F55]" : ""} />
+    <div className="flex w-full flex-col">
+      <PageHeader
+        title={dateTitle}
+        description={summary.length ? summary.join("  ·  ") : "Add tasks and exams and your day shows up here"}
+        actions={
+          <button type="button" onClick={() => onNavigateTab("planner")} className={primaryButton}>
+            <Plus size={15} />
+            Add tasks
           </button>
-        </div>
+        }
+      />
 
-        {/* TIER B: SCHOLAR WORKSPACE PROGRESS CIRCLE (Spans 8 Columns on desktop, 1 on tablet) */}
-        <div className={`md:col-span-1 lg:col-span-8 ${
-          isLight 
-            ? "bg-[#FFFFFF] border border-[#E8D7C9] shadow-2xs" 
-            : "bg-[#0A0714]/85 border border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl"
-        } rounded-3xl p-6 flex flex-col justify-between relative min-h-[300px] overflow-hidden`}>
-          {!isLight && (
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Today's tasks */}
+        <Card
+          title="Today"
+          index={0}
+          className="lg:col-span-7"
+          aside={
+            plannerTasks.length > 0 ? (
+              <span className="text-[13px] text-ink-3 tabular">
+                {doneCount} of {plannerTasks.length} done
+              </span>
+            ) : null
+          }
+        >
+          {plannerTasks.length === 0 ? (
+            <EmptyState
+              title="Nothing planned yet"
+              body="Type or speak what you need to study. The planner splits it into tasks and fits them into your day."
+              action={
+                <button type="button" onClick={() => onNavigateTab("planner")} className={secondaryButton}>
+                  <ListChecks size={15} />
+                  Plan your day
+                </button>
+              }
+            />
+          ) : (
             <>
-              <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-bl from-[#8B5CF6]/15 via-[#A855F7]/10 to-transparent rounded-full blur-3xl pointer-events-none" />
-              <div className="absolute -left-20 -bottom-10 w-44 h-44 bg-[#8B5CF6]/10 rounded-full blur-2xl pointer-events-none" />
+              <div className="mb-1 h-1 overflow-hidden rounded-full bg-well" aria-hidden="true">
+                <motion.div
+                  className="h-full origin-left rounded-full bg-accent"
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: plannerTasks.length ? doneCount / plannerTasks.length : 0 }}
+                  transition={{ duration: 0.5, ease: EASE }}
+                />
+              </div>
+              <ul className="divide-y divide-line">
+                {shownTasks.map((t) => {
+                  const SlotIcon = SLOT_ICON[t.timeSlot] ?? Sunset;
+                  return (
+                    <motion.li
+                      layout="position"
+                      transition={{ duration: 0.3, ease: EASE }}
+                      key={t.id}
+                      className="flex min-h-[56px] items-center gap-3 py-2.5"
+                    >
+                      <PenCheckbox
+                        checked={t.completed}
+                        onChange={() => onTogglePlannerTask(t.id)}
+                        label={`Mark ${t.title} as ${t.completed ? "not done" : "done"}`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`truncate text-[15px] transition-colors duration-200 ${
+                            t.completed ? "text-ink-3 line-through decoration-ink-3/60" : "text-ink"
+                          }`}
+                        >
+                          {t.title}
+                        </p>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-3">
+                          <SlotIcon size={12} />
+                          <span>{t.timeSlot}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular">{formatMinutes(t.estimatedMinutes)}</span>
+                          {t.priority === "high" && !t.completed && <span className="ml-1 text-warn-text">High priority</span>}
+                        </p>
+                      </div>
+                      {!t.completed && t.estimatedMinutes > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onStartTaskInTimer(t.estimatedMinutes, t.title)}
+                          className={secondaryButton}
+                          aria-label={`Start ${t.title} in the timer`}
+                        >
+                          <Play size={13} />
+                          Start
+                        </button>
+                      )}
+                    </motion.li>
+                  );
+                })}
+              </ul>
+              {tasks.length > shownTasks.length && (
+                <div className="mt-2 border-t border-line pt-3">
+                  <TextLink onClick={() => onNavigateTab("planner")}>See all {tasks.length} in the planner</TextLink>
+                </div>
+              )}
             </>
           )}
-          
-          <div className="flex justify-between items-start">
-            <div>
-              <h2 className={`text-md font-bold ${isLight ? "text-[#1D1D1B]" : "text-[#FAF8F5]"} tracking-wide font-sans`}>Daily Target Progress</h2>
-              <p className={`text-[10px] font-mono ${isLight ? "text-[#77736B]" : "text-[#B8AFA6]"} uppercase tracking-widest font-semibold`}>Scholarship KPIs & Milestone Sync</p>
-            </div>
-            <div className={`px-3 py-1 ${
-              isLight 
-                ? "bg-[#E3EEE5] border border-[#C5DAC9] text-[#66856D]" 
-                : "bg-emerald-500/15 border border-emerald-500/30 text-emerald-400"
-            } text-[10px] font-mono rounded-lg font-bold`}>
-              {completedTasks}/{totalTasks} COMPLETED
-            </div>
-          </div>
+        </Card>
 
-          {/* Central Progress Core */}
-          <div className="flex flex-col sm:flex-row items-center gap-8 my-4 self-center md:self-auto w-full justify-around">
-            <div className="relative flex items-center justify-center shrink-0">
-              <svg className="w-28 h-28 transform -rotate-90">
-                <defs>
-                  <linearGradient id="dashboardCircleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#C96F55" />
-                    <stop offset="100%" stopColor="#DE7A5E" />
-                  </linearGradient>
-                </defs>
-                {/* Background path */}
-                <circle
-                  cx="56"
-                  cy="56"
-                  r="44"
-                  className={isLight ? "stroke-[#E8D7C9] fill-transparent" : "stroke-[#38312B] fill-transparent"}
-                  strokeWidth="8"
-                />
-                {/* Dynamic progress track */}
-                <circle
-                  cx="56"
-                  cy="56"
-                  r="44"
-                  stroke="url(#dashboardCircleGrad)"
-                  className="fill-transparent transition-all duration-1000"
-                  strokeWidth="8"
-                  strokeDasharray={2 * Math.PI * 44}
-                  strokeDashoffset={2 * Math.PI * 44 * (1 - progressPercent / 100)}
-                  strokeLinecap="round"
-                />
-              </svg>
-              <div className="absolute flex flex-col items-center justify-center">
-                <span className={`text-2xl font-black ${isLight ? "text-[#1D1D1B]" : "text-[#FAF8F5]"}`}>{progressPercent}%</span>
-                <span className={`text-[8px] font-mono tracking-widest ${isLight ? "text-[#77736B]" : "text-[#B8AFA6]"} uppercase`}>DONE</span>
+        <div className="flex flex-col gap-5 lg:col-span-5">
+          {/* Next exam */}
+          <Card
+            title="Next exam"
+            index={1}
+            aside={
+              nextExam.length > 1 ? (
+                <TextLink onClick={() => onNavigateTab("countdown")}>{nextExam.length} upcoming</TextLink>
+              ) : null
+            }
+          >
+            {upcoming && daysToExam !== null ? (
+              <div className="flex items-center gap-6">
+                <div className="flex shrink-0 flex-col items-center">
+                  <PenCircle className="min-w-[96px]">
+                    <span className="font-serif text-[48px] font-normal leading-none text-ink">
+                      {examWord ? examWord : <CountUp value={daysToExam} />}
+                    </span>
+                  </PenCircle>
+                  {!examWord && <span className="mt-2 text-xs text-ink-3">{daysToExam === 1 ? "day" : "days"} to go</span>}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-[15px] font-medium text-ink">{upcoming.exam.title || upcoming.exam.subject}</p>
+                  {examMeta && <p className="mt-1 truncate text-[13px] text-ink-2">{examMeta}</p>}
+                  <p className="mt-1 text-[13px] text-ink-3 tabular">
+                    {upcoming.at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}
+                    {upcoming.exam.examTime ? `, ${upcoming.exam.examTime}` : ""}
+                  </p>
+                </div>
               </div>
-            </div>
+            ) : (
+              <EmptyState
+                title="No exam on the calendar"
+                body="Add your exam dates and the countdown starts here."
+                action={
+                  <button type="button" onClick={() => onNavigateTab("countdown")} className={secondaryButton}>
+                    <CalendarClock size={15} />
+                    Add an exam
+                  </button>
+                }
+              />
+            )}
+          </Card>
 
-            <div className="space-y-2 text-center sm:text-left max-w-sm">
-              <h4 className={`text-base font-extrabold text-[#C96F55]`}>
-                {progressPercent >= 100 ? "Goal Accomplished! 🎉" : progressPercent >= 50 ? "Superb Progress! 👍" : "Let's complete your remaining goals! 🔥"}
-              </h4>
-              <p className={`text-xs ${isLight ? "text-[#77736B]" : "text-[#B8AFA6]"} leading-relaxed font-sans`}>
-                Consistent daily sessions build unstoppable academic momentum. Complete your tasks, solve past papers, and keep your daily streak alive.
+          {/* Timer */}
+          <Card
+            title="Focus timer"
+            index={2}
+            aside={<span className="text-[13px] text-ink-3 tabular">{focusMinutesSelected} min session</span>}
+          >
+            <div className="flex items-end justify-between gap-4">
+              <p
+                className="font-timer text-[44px] font-medium leading-none tracking-[-0.02em] text-ink tabular"
+                aria-live="off"
+              >
+                {trimHours(focusTimeRemaining)}
               </p>
-            </div>
-          </div>
-
-          <div className={`${
-            isLight 
-              ? "bg-[#FAF8F5] border border-[#E8D7C9] text-[#77736B]" 
-              : "bg-[#28231F] border border-[#38312B] text-[#B8AFA6]"
-          } p-2.5 rounded-xl text-[9px] font-mono text-center uppercase tracking-wider font-semibold flex items-center justify-center gap-2`}>
-            <TrendingUp size={12} className={isLight ? "text-[#66856D]" : "text-emerald-400"} />
-            <span>ESTIMATED GRADE BOUNDARIES: TARGET GRADE A* / 9.0 READY</span>
-          </div>
-        </div>
-
-        {/* TIER D: THE FOCUS TIMER BLOCK (Spans 4 Columns on desktop, 1 on tablet) */}
-        <div className={`md:col-span-1 lg:col-span-4 rounded-3xl p-6 flex flex-col justify-between shadow-2xs relative overflow-hidden min-h-[260px] transition-all duration-300 ${
-          isLight
-            ? "bg-[#FFFFFF] border border-[#E8D7C9]"
-            : "bg-[#0A0714]/85 border border-white/10 text-white shadow-[0_12px_40px_-10px_rgba(0,0,0,0.85)]"
-        }`}>
-          {!isLight && (
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-48 bg-gradient-to-tr from-[#8B5CF6]/20 via-[#A855F7]/15 to-transparent rounded-full pointer-events-none -z-10 blur-2xl" />
-          )}
-          
-          <div className="flex justify-between items-start">
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className={`text-[9px] font-mono uppercase tracking-widest font-black leading-none ${
-                  isLight 
-                    ? "bg-[#FFF1EC] text-[#C96F55] border border-[#E8D7C9]" 
-                    : "text-[#C084FC] bg-[#8B5CF6]/15 border border-[#8B5CF6]/35"
-                } px-2 py-0.5 rounded-md flex items-center gap-1`}>
-                  <Timer size={10} />
-                  <span>{focusModeActive ? "Timer Active" : "Timer Ready"}</span>
-                </span>
-                {focusSessionsCount > 0 && (
-                  <span className={`text-[8px] font-mono ${
-                    isLight ? "bg-[#F0EEE8] text-[#1D1D1B] border border-[#E8D7C9]" : "text-white bg-white/10 border border-white/15"
-                  } px-1.5 py-0.5 rounded font-bold`}>
-                    🎯 {focusSessionsCount}
-                  </span>
+              <div className="flex items-center gap-2">
+                {timerStarted && onResetFocus && (
+                  <button type="button" onClick={onResetFocus} className={secondaryButton} aria-label="Reset the timer">
+                    <RotateCcw size={14} />
+                    Reset
+                  </button>
+                )}
+                {timerRunning ? (
+                  <button type="button" onClick={onPauseFocus} className={secondaryButton}>
+                    <Pause size={14} />
+                    Pause
+                  </button>
+                ) : (
+                  <button type="button" onClick={onStartFocus} className={primaryButton}>
+                    <Play size={14} />
+                    {isPaused ? "Resume" : "Start"}
+                  </button>
                 )}
               </div>
-              <h2 className={`text-md font-extrabold ${isLight ? "text-[#1D1D1B]" : "text-white"} tracking-wide mt-2 font-sans`}>Study Timer</h2>
             </div>
-            
-            <div className={`flex items-center gap-1.5 py-1 px-2.5 rounded-full border text-[8px] font-mono tracking-widest uppercase font-bold ${
-              isLight
-                ? focusModeActive
-                  ? "bg-[#FFF2ED] border-[#F0D5CC] text-[#C25E42]"
-                  : isPaused
-                  ? "bg-[#FFF2ED] border-[#F0D5CC] text-[#C25E42]"
-                  : "bg-[#F0EEE8] border-[#E8D7C9] text-[#77736B]"
-                : focusModeActive
-                ? "bg-[#8B5CF6]/25 border-[#8B5CF6]/45 text-[#C084FC]"
-                : isPaused
-                ? "bg-[#8B5CF6]/20 border-[#8B5CF6]/50 text-[#C084FC] animate-pulse"
-                : "bg-white/5 border-white/10 text-[#C4B5FD]/75"
-            }`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${
-                focusModeActive 
-                  ? (isLight ? "bg-[#C25E42] animate-ping" : "bg-[#8B5CF6] animate-ping")
-                  : isPaused 
-                  ? (isLight ? "bg-[#C25E42]" : "bg-[#A855F7]")
-                  : isLight ? "bg-[#77736B]" : "bg-slate-400"
-              }`} />
-              <span>{focusModeActive ? "STUDYING" : isPaused ? "PAUSED" : "READY"}</span>
+            <div className="mt-4 h-1 overflow-hidden rounded-full bg-well" aria-hidden="true">
+              <motion.div
+                className="h-full origin-left rounded-full bg-accent"
+                animate={{ scaleX: elapsed }}
+                transition={{ duration: 0.4, ease: EASE }}
+              />
             </div>
-          </div>
-
-          {/* Clean, high-performance digital timer display */}
-          <div className="my-4 text-center">
-            <div className={`text-4xl sm:text-5xl font-mono font-black tracking-tight ${
-              isLight ? "text-[#1A1614]" : "text-white"
-            } tabular-nums drop-shadow-sm`}>
-              {focusTimeRemaining}
-            </div>
-            <p className={`text-[9.5px] font-mono ${isLight ? "text-[#77736B]" : "text-[#C4B5FD]/75"} uppercase tracking-widest font-bold mt-2`}>
-              {focusModeActive 
-                ? "Deep study session active" 
-                : isPaused 
-                ? "Paused — click Resume when ready" 
-                : `Block duration: ${focusMinutesSelected}m`}
-            </p>
-          </div>
-
-          <div className="flex gap-2">
-            {focusModeActive ? (
-              <button
-                onClick={onPauseFocus || onStopFocus}
-                id="dashboard-timer-pause-btn"
-                className={`flex-1 py-2.5 ${
-                  isLight 
-                    ? "bg-[#FFF1EC] hover:bg-[#F0D4C8] text-[#C96F55] border border-[#E8D7C9]" 
-                    : "bg-[#8B5CF6]/20 hover:bg-[#8B5CF6]/30 text-[#C084FC] border border-[#8B5CF6]/40"
-                } rounded-xl text-xs font-mono font-bold uppercase transition duration-200 flex items-center justify-center gap-1.5 cursor-pointer`}
-              >
-                <Pause size={13} fill="currentColor" />
-                <span>Pause</span>
-              </button>
-            ) : (
-              <button
-                onClick={onStartFocus}
-                id="dashboard-timer-start-btn"
-                className={`flex-1 py-2.5 ${
-                  isLight 
-                    ? "bg-[#C96F55] hover:bg-[#B85F48] shadow-md shadow-[#C96F55]/20 text-white" 
-                    : "bg-[#7C3AED] hover:bg-[#6D28D9] shadow-lg shadow-[#7C3AED]/35 text-white"
-                } rounded-xl text-xs font-mono font-extrabold uppercase transition duration-200 flex items-center justify-center gap-1.5 cursor-pointer`}
-              >
-                <Play size={13} fill="currentColor" />
-                <span>{isPaused ? "Resume" : "Start"}</span>
-              </button>
-            )}
-
-            {isPaused && onResetFocus && (
-              <button
-                onClick={onResetFocus}
-                id="dashboard-timer-reset-btn"
-                className={`px-3 rounded-xl ${
-                  isLight 
-                    ? "bg-[#F0EEE8] hover:bg-[#E8D7C9] text-[#1D1D1B] border border-[#E8D7C9]" 
-                    : "bg-[#120E22] hover:bg-[#1A1432] text-white border border-white/10"
-                } transition font-mono text-xs cursor-pointer flex items-center justify-center`}
-                title="Reset timer"
-              >
-                <RotateCcw size={14} />
-              </button>
-            )}
-            
-            <button
-              onClick={() => onNavigateTab("focus")}
-              id="dashboard-timer-navigate-btn"
-              className={`px-3 rounded-xl ${
-                isLight 
-                  ? "bg-[#F0EEE8] hover:bg-[#E8D7C9] text-[#1D1D1B] border border-[#E8D7C9]" 
-                  : "bg-[#120E22] hover:bg-[#1A1432] text-white border border-white/10"
-              } transition font-mono text-xs cursor-pointer flex items-center justify-center`}
-              title="Open full Pomodoro settings & cycles"
-            >
-              <Clock size={15} />
-            </button>
-          </div>
+          </Card>
         </div>
 
-        {/* TIER E: EXAM READINESS & REVISION HUB (Spans 8 Columns on desktop, 1 on tablet) */}
-        <div className={`md:col-span-1 lg:col-span-8 ${
-          isLight 
-            ? "bg-[#FFFFFF] border border-[#E8D7C9] shadow-2xs" 
-            : "bg-[#0A0714]/85 border border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl"
-        } rounded-3xl p-6 flex flex-col justify-between min-h-[260px] relative overflow-hidden`}>
-          {!isLight && <div className="absolute top-0 right-0 w-48 h-48 bg-[#8B5CF6]/10 rounded-full blur-3xl pointer-events-none" />}
-          
-          <div>
-            <div className={`flex justify-between items-center mb-4 pb-2 border-b ${isLight ? "border-[#E8D7C9]" : "border-white/10"}`}>
-              <div>
-                <h2 className={`text-md font-bold ${isLight ? "text-[#1D1D1B]" : "text-white"} tracking-wide flex items-center gap-2 font-sans`}>
-                  <span>Exam Readiness & Quick Launch</span>
-                  <Sparkles size={14} className={isLight ? "text-[#C96F55]" : "text-[#A855F7]"} />
-                </h2>
-                <p className={`text-[10px] font-mono ${isLight ? "text-[#77736B]" : "text-[#C4B5FD]/75"} uppercase tracking-widest font-semibold`}>High-Yield Revision Pathways</p>
-              </div>
-              <span className={`text-[10px] font-mono ${
-                isLight 
-                  ? "text-[#66856D] bg-[#E3EEE5] border border-[#C5DAC9]" 
-                  : "text-emerald-400 bg-emerald-500/15 border border-emerald-500/30"
-              } font-bold py-1 px-2.5 rounded-lg flex items-center gap-1.5`}>
-                <GraduationCap size={13} />
-                <span>Cambridge • Edexcel • SAT</span>
+        {/* Habits today */}
+        <Card
+          title="Habits today"
+          index={3}
+          className="lg:col-span-5"
+          aside={
+            habits.length > 0 ? (
+              <span className="text-[13px] text-ink-3 tabular">
+                {habitsDoneCount} of {habits.length}
               </span>
-            </div>
+            ) : null
+          }
+        >
+          {habits.length === 0 ? (
+            <EmptyState
+              title="No habits yet"
+              body="Pick a few small things to repeat every day and tick them off here."
+              action={
+                <button type="button" onClick={() => onNavigateTab("habits")} className={secondaryButton}>
+                  <CalendarCheck size={15} />
+                  Add habits
+                </button>
+              }
+            />
+          ) : (
+            <>
+              <ul className="divide-y divide-line">
+                {habits.slice(0, 6).map((h) => (
+                  <li key={h.id} className="flex min-h-[48px] items-center gap-3 py-2">
+                    <PenCheckbox
+                      checked={habitDone(h.id)}
+                      onChange={() => toggleHabit(h.id)}
+                      label={`Mark ${h.name} as ${habitDone(h.id) ? "not done" : "done"} today`}
+                    />
+                    <span
+                      className={`min-w-0 flex-1 truncate text-[15px] transition-colors duration-200 ${
+                        habitDone(h.id) ? "text-ink-3" : "text-ink"
+                      }`}
+                    >
+                      {h.name}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {habits.length > 6 && (
+                <div className="mt-2 border-t border-line pt-3">
+                  <TextLink onClick={() => onNavigateTab("habits")}>All {habits.length} habits</TextLink>
+                </div>
+              )}
+            </>
+          )}
+        </Card>
 
-            {/* Grid of study accelerators */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <button
-                onClick={() => onNavigateTab("countdown")}
-                className={`p-4 ${
-                  isLight 
-                    ? "bg-[#FAF8F5] hover:bg-[#F0EEE8] border border-[#E8D7C9] hover:border-[#C96F55]/30" 
-                    : "bg-[#120E22] hover:bg-[#1A1432] border border-white/10 hover:border-[#8B5CF6]/50 shadow-[0_4px_20px_rgba(0,0,0,0.4)]"
-                } rounded-2xl text-left transition group cursor-pointer flex items-start gap-3.5`}
-              >
-                <div className={`w-10 h-10 rounded-xl ${isLight ? "bg-[#C96F55]/20 border border-[#C96F55]/30 text-[#C96F55]" : "bg-[#8B5CF6]/20 border border-[#8B5CF6]/40 text-[#C084FC]"} flex items-center justify-center shrink-0 group-hover:scale-105 transition`}>
-                  <CalendarClock size={18} />
-                </div>
-                <div>
-                  <h4 className={`text-xs font-bold ${
-                    isLight ? "text-[#1D1D1B] group-hover:text-[#C96F55]" : "text-white group-hover:text-[#C084FC]"
-                  } transition`}>Exam Countdown</h4>
-                  <p className={`text-[11px] ${isLight ? "text-[#77736B]" : "text-[#C4B5FD]/75"} mt-1 leading-snug`}>
-                    Live countdowns, season timeline, study buddies & leaderboard.
-                  </p>
-                </div>
-              </button>
+        {/* This week */}
+        <Card title="This week" index={4} className="lg:col-span-4">
+          <dl className="grid grid-cols-1 divide-y divide-line">
+            {[
+              { label: "Focus time", value: weekLabel, raw: null as number | null },
+              { label: "Day streak", value: String(streak), raw: streak },
+              { label: "Focus sessions", value: String(focusSessionsCount), raw: focusSessionsCount },
+            ].map((s) => (
+              <div key={s.label} className="flex items-baseline justify-between py-3 first:pt-1 last:pb-1">
+                <dt className="text-[13px] text-ink-2">{s.label}</dt>
+                <dd className="font-serif text-[30px] font-normal leading-none text-ink">
+                  {s.raw !== null ? <CountUp value={s.raw} /> : <span className="tabular">{s.value}</span>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
 
-              <button
-                onClick={() => onNavigateTab("scholar")}
-                className={`p-4 ${
-                  isLight 
-                    ? "bg-[#FAF8F5] hover:bg-[#F0EEE8] border border-[#E8D7C9] hover:border-[#C96F55]/30" 
-                    : "bg-[#120E22] hover:bg-[#1A1432] border border-white/10 hover:border-[#8B5CF6]/50 shadow-[0_4px_20px_rgba(0,0,0,0.4)]"
-                } rounded-2xl text-left transition group cursor-pointer flex items-start gap-3.5`}
-              >
-                <div className={`w-10 h-10 rounded-xl ${isLight ? "bg-[#C96F55]/20 border border-[#C96F55]/30 text-[#C96F55]" : "bg-[#8B5CF6]/20 border border-[#8B5CF6]/40 text-[#C084FC]"} flex items-center justify-center shrink-0 group-hover:scale-105 transition`}>
-                  <Brain size={18} />
-                </div>
-                <div>
-                  <h4 className={`text-xs font-bold ${
-                    isLight ? "text-[#1D1D1B] group-hover:text-[#C96F55]" : "text-white group-hover:text-[#C084FC]"
-                  } transition`}>AI Tutor</h4>
-                  <p className={`text-[11px] ${isLight ? "text-[#77736B]" : "text-[#C4B5FD]/75"} mt-1 leading-snug`}>
-                    Instant step-by-step tutoring powered by Gemini 3.8 Flash, IGCSE mark schemes & model answers.
-                  </p>
-                </div>
-              </button>
-
-              <button
-                onClick={() => onNavigateTab("habits")}
-                className={`p-4 ${
-                  isLight 
-                    ? "bg-[#FAF8F5] hover:bg-[#F0EEE8] border border-[#E8D7C9] hover:border-[#C96F55]/30" 
-                    : "bg-[#120E22] hover:bg-[#1A1432] border border-white/10 hover:border-[#8B5CF6]/50 shadow-[0_4px_20px_rgba(0,0,0,0.4)]"
-                } rounded-2xl text-left transition group cursor-pointer flex items-start gap-3.5`}
-              >
-                <div className={`w-10 h-10 rounded-xl ${isLight ? "bg-[#C96F55]/20 border border-[#C96F55]/30 text-[#C96F55]" : "bg-[#8B5CF6]/20 border border-[#8B5CF6]/40 text-[#C084FC]"} flex items-center justify-center shrink-0 group-hover:scale-105 transition`}>
-                  <CalendarCheck size={18} />
-                </div>
-                <div>
-                  <h4 className={`text-xs font-bold ${
-                    isLight ? "text-[#1D1D1B] group-hover:text-[#C96F55]" : "text-white group-hover:text-[#C084FC]"
-                  } transition`}>Habit Tracker</h4>
-                  <p className={`text-[11px] ${isLight ? "text-[#77736B]" : "text-[#C4B5FD]/75"} mt-1 leading-snug`}>
-                    Build daily study discipline, track streaks & maintain consistent revision momentum.
-                  </p>
-                </div>
-              </button>
-            </div>
-          </div>
-
-          <div className={`flex items-center justify-between mt-4 pt-3 border-t ${
-            isLight ? "border-[#E8D7C9] text-[#77736B]" : "border-white/10 text-[#C4B5FD]/75"
-          } text-[10px] font-mono`}>
-            <span className="flex items-center gap-1.5">
-              <Zap size={11} className={isLight ? "text-[#C96F55]" : "text-[#8B5CF6]"} />
-              <span>Target: 2 hours of deliberate revision daily</span>
-            </span>
-            <button 
-              onClick={() => onNavigateTab("scholar")}
-              className={`${isLight ? "text-[#C96F55] hover:text-[#D98A73]" : "text-[#C084FC] hover:text-white"} font-bold transition cursor-pointer flex items-center gap-1`}
-            >
-              <span>Open AI Tutor</span>
-              <ArrowRight size={12} className={isLight ? "text-[#C96F55]" : ""} />
-            </button>
-          </div>
-        </div>
-
+        {/* Quick links */}
+        <Card title="Jump to" index={5} className="lg:col-span-3">
+          <ul className="-mx-2 flex flex-col">
+            {[
+              { id: "scholar", label: "Mark a past paper", icon: GraduationCap },
+              { id: "countdown", label: "Exam countdown", icon: CalendarClock },
+              { id: "habits", label: "Habit tracker", icon: CalendarCheck },
+              { id: "apps", label: "Study apps", icon: Compass },
+            ].map((l) => {
+              const Icon = l.icon;
+              return (
+                <li key={l.id}>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab(l.id)}
+                    className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-[14px] text-ink-2 transition-colors duration-150 hover:bg-well hover:text-ink"
+                  >
+                    <Icon size={16} className="shrink-0 text-ink-3" />
+                    <span className="flex-1 truncate">{l.label}</span>
+                    <ChevronRight size={14} className="shrink-0 text-ink-3" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
       </div>
     </div>
   );

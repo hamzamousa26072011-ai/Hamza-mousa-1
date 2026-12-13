@@ -1,7 +1,8 @@
 import { initializeApp } from "firebase/app";
 import { 
   getAuth, 
-  signInWithPopup, 
+  signInWithPopup,
+  signInWithRedirect,
   GoogleAuthProvider, 
   onAuthStateChanged, 
   User,
@@ -12,6 +13,7 @@ import {
   sendEmailVerification,
   reload
 } from "firebase/auth";
+import { pushUserData } from "./supabase";
 import { initializeFirestore, getFirestore, doc, getDoc, getDocFromServer, setDoc, serverTimestamp } from "firebase/firestore";
 import firebaseDefaultConfig from "../../firebase-applet-config.json";
 
@@ -51,7 +53,7 @@ function getActiveFirebaseConfig() {
       // Ensure authDomain is always a valid Firebase authorized domain (*.firebaseapp.com or *.web.app)
       // Setting authDomain to a custom domain (e.g. www.engeznafsak.com) without Cloud Console redirect registration triggers Google Error 400: redirect_uri_mismatch
       if (!baseConfig.authDomain || (!baseConfig.authDomain.includes(".firebaseapp.com") && !baseConfig.authDomain.includes(".web.app"))) {
-        baseConfig.authDomain = (firebaseDefaultConfig as any).authDomain || "engez-nafsak.firebaseapp.com";
+        baseConfig.authDomain = (firebaseDefaultConfig as any).authDomain || "engeznafsak-web.firebaseapp.com";
       }
     } catch (e) {
       console.warn("Failed to parse custom Firebase config:", e);
@@ -96,6 +98,25 @@ export const isGuestUid = (uid?: string | null): boolean => {
     uid === "simulated-student-user"
   );
 };
+
+/**
+ * The server-side backup API (/api/user/*) only exists on the dev server and the self-hosted Node
+ * server, never on the Cloudflare site. It is skipped there, and anywhere else it stops being asked
+ * once a save is refused with 404, so the live site does not fill the console with failed requests.
+ */
+const onCloudflareSite = typeof location !== "undefined" && /(^|\.)engeznafsak\.com$/i.test(location.hostname);
+let serverBackupAvailable = !onCloudflareSite;
+async function backupFetch(url: string, init?: RequestInit): Promise<Response | null> {
+  if (!serverBackupAvailable) return null;
+  try {
+    const res = await fetch(url, init);
+    // A missing saved workspace also answers 404, so only a refused save means the API is not there.
+    if (init?.method === "POST" && (res.status === 404 || res.status === 405)) serverBackupAvailable = false;
+    return res;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Recursively cleans payloads for Firestore to strip undefined values,
@@ -194,7 +215,7 @@ export const getCustomDnsInfo = (): CustomDnsInfo => {
   const activeProjectId = currentConfig.projectId || firebaseDefaultConfig.projectId;
   const activeAuthDomain = currentConfig.authDomain || firebaseDefaultConfig.authDomain;
   const isCustomProject = (
-    activeProjectId === "engez-nafsak" ||
+    activeProjectId === "engeznafsak-web" ||
     (typeof window !== "undefined" && (
       !!localStorage.getItem("ENGEZ_FIREBASE_CONFIG") ||
       !!(import.meta as any)?.env?.VITE_FIREBASE_PROJECT_ID
@@ -315,7 +336,7 @@ export const fetchLiveDnsStatus = async (): Promise<DnsStatusResponse> => {
     authProxy: {
       active: true,
       authHandlerUrl: `https://${CANONICAL_CUSTOM_DOMAIN}/__/auth/handler`,
-      targetFirebaseAuthHost: "engez-nafsak.firebaseapp.com"
+      targetFirebaseAuthHost: "engeznafsak-web.firebaseapp.com"
     },
     recommendedDnsRecords: [
       {
@@ -465,11 +486,14 @@ export interface UserWorkspace {
 }
 
 export const fetchUserWorkspace = async (uid: string): Promise<UserWorkspace | null> => {
+  // Guests and on-device accounts have no cloud record, so the cloud read is skipped for them.
+  const skipCloud = isGuestUid(uid) || uid.startsWith("local-") || uid === "hamza-mousa-master" || !auth.currentUser;
+
   // 1. Try Firestore first
   try {
     const docRef = doc(db, "users", uid);
-    const docSnap = await getDoc(docRef);
-    if (docSnap.exists()) {
+    const docSnap = skipCloud ? null : await getDoc(docRef);
+    if (docSnap?.exists()) {
       isFirestoreOffline = false;
       const cloudData = docSnap.data() as UserWorkspace;
       if (typeof window !== "undefined" && cloudData) {
@@ -490,8 +514,8 @@ export const fetchUserWorkspace = async (uid: string): Promise<UserWorkspace | n
 
   // 2. Try Server API backup
   try {
-    const res = await fetch(`/api/user/workspace/${encodeURIComponent(uid)}`);
-    if (res.ok) {
+    const res = await backupFetch(`/api/user/workspace/${encodeURIComponent(uid)}`);
+    if (res?.ok) {
       const json = await res.json();
       if (json?.workspace) {
         const serverData = json.workspace as UserWorkspace;
@@ -543,6 +567,7 @@ export const saveUserWorkspace = async (uid: string, data: Omit<UserWorkspace, "
   if (typeof window !== "undefined") {
     try {
       localStorage.setItem(`ENGEZ_USER_WORKSPACE_${uid}`, JSON.stringify(data));
+      void pushUserData(uid, "WORKSPACE", data);
       if (Array.isArray(data.apps)) {
         localStorage.setItem(`ENGEZ_USER_APPS_${uid}`, JSON.stringify(data.apps));
         localStorage.setItem("ENGEZ_STUDY_APPS_V3", JSON.stringify(data.apps));
@@ -554,7 +579,7 @@ export const saveUserWorkspace = async (uid: string, data: Omit<UserWorkspace, "
 
   // 2. Backup to Server API
   try {
-    fetch("/api/user/workspace", {
+    backupFetch("/api/user/workspace", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid, data })
@@ -593,6 +618,7 @@ export const saveUserApps = async (uid: string, apps: any[]) => {
   if (typeof window !== "undefined") {
     try {
       localStorage.setItem(`ENGEZ_USER_APPS_${uid}`, JSON.stringify(apps));
+      void pushUserData(uid, "APPS", apps);
       localStorage.setItem("ENGEZ_STUDY_APPS_V3", JSON.stringify(apps));
     } catch (e) {
       console.warn("Local storage cache write apps notice:", e);
@@ -601,7 +627,7 @@ export const saveUserApps = async (uid: string, apps: any[]) => {
 
   // Server API backup
   try {
-    fetch("/api/user/apps", {
+    backupFetch("/api/user/apps", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid, apps })
@@ -654,6 +680,7 @@ export const saveUserHabits = async (
   if (typeof window !== "undefined") {
     try {
       localStorage.setItem(`ENGEZ_USER_HABITS_${uid}`, JSON.stringify({ habits, habitLogs, habitStartDate }));
+      void pushUserData(uid, "HABITS", { habits, habitLogs, habitStartDate });
       localStorage.setItem("ENGEZ_HABIT_TRACKER_V1", JSON.stringify({ habits, habitLogs, habitStartDate }));
     } catch (e) {
       console.warn("Local storage cache write habits notice:", e);
@@ -662,7 +689,7 @@ export const saveUserHabits = async (
 
   // Server API backup
   try {
-    fetch("/api/user/habits", {
+    backupFetch("/api/user/habits", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid, habits, habitLogs, habitStartDate })
@@ -719,6 +746,7 @@ export const saveUserExams = async (uid: string, exams: any[]) => {
   if (typeof window !== "undefined") {
     try {
       localStorage.setItem(`ENGEZ_USER_EXAMS_${uid}`, JSON.stringify(exams));
+      void pushUserData(uid, "EXAMS", exams);
       localStorage.setItem("ENGEZ_EXAM_COUNTDOWNS_V1", JSON.stringify(exams));
     } catch (e) {
       console.warn("Local storage cache write exams notice:", e);
@@ -727,7 +755,7 @@ export const saveUserExams = async (uid: string, exams: any[]) => {
 
   // Server API backup
   try {
-    fetch("/api/user/exams", {
+    backupFetch("/api/user/exams", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid, exams })
@@ -788,6 +816,7 @@ export const saveUserFriendsData = async (
   if (typeof window !== "undefined") {
     try {
       localStorage.setItem(`ENGEZ_USER_FRIENDS_${uid}`, JSON.stringify({ friends, friendUsername, inviteCode, friendRequests, friendGroups, totalFocusMinutes }));
+      void pushUserData(uid, "FRIENDS", { friends, friendUsername, inviteCode, friendRequests, friendGroups, totalFocusMinutes });
       localStorage.setItem("ENGEZ_STUDY_FRIENDS_V1", JSON.stringify({ friends, friendUsername, inviteCode, friendRequests, friendGroups, totalFocusMinutes }));
       if (totalFocusMinutes !== undefined) {
         localStorage.setItem("ENGEZ_USER_TOTAL_FOCUS_MINUTES", totalFocusMinutes.toString());
@@ -799,7 +828,7 @@ export const saveUserFriendsData = async (
 
   // Server API backup
   try {
-    fetch("/api/user/friends", {
+    backupFetch("/api/user/friends", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid, friends, friendUsername, inviteCode, friendRequests, friendGroups, totalFocusMinutes })
@@ -935,7 +964,18 @@ export const googleSignIn = async (
       currentProvider.addScope("https://www.googleapis.com/auth/classroom.student-submissions.me.readonly");
     }
 
-    const result = await signInWithPopup(auth, currentProvider);
+    let result;
+    try {
+      result = await signInWithPopup(auth, currentProvider);
+    } catch (popupError: any) {
+      // Embedded browsers and strict popup blockers refuse the popup. Go to Google in this window instead.
+      const code = popupError?.code || "";
+      if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+        await signInWithRedirect(auth, currentProvider);
+        return null;
+      }
+      throw popupError;
+    }
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (credential?.accessToken) {
       cachedAccessToken = credential.accessToken;

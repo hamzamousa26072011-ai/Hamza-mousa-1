@@ -64,34 +64,34 @@ export default function UserGuideModal({
       id: "welcome",
       badge: "Welcome",
       title: "Welcome to Engez Nafsak (إنجز نفسك)",
-      subtitle: "A calm, focused academic workspace for planning exams, study habits, and timed revision sessions.",
+      subtitle: "A calm place to plan your day, count down to your exams and keep your study habits going.",
       icon: Sparkles,
       accentColor: "#C25E42",
       points: [
         {
-          title: "Today View & Tasks",
-          desc: "Organize daily study tasks, see your next upcoming exam, and launch a timed study session from one clean view."
+          title: "Today at a glance",
+          desc: "See today's tasks, your next exam and a ready timer on one page."
         },
         {
-          title: "Exam Countdowns & Urgency",
-          desc: "Track exam papers with clear status indicators: On Track (>10 days), Approaching (4–10 days), and Imminent (≤3 days)."
+          title: "Plans from plain words",
+          desc: "Type or speak what you need to study and the planner turns it into timed tasks."
         },
         {
-          title: "Local or Signed-In Storage",
-          desc: "Use Guest mode to store data locally in this browser, or sign in to link your workspace to your account."
+          title: "Your data",
+          desc: "Guest mode keeps everything on this device. Sign in to keep it across devices."
         }
       ],
       preview: (
-        <div className={`p-4 rounded-2xl border ${isLight ? "bg-[#F6F7FA] border-[#E2E6EE]" : "bg-[#222938] border-[#2B3344]"} flex flex-col items-center justify-center text-center space-y-3`}>
+        <div className={`p-4 rounded-2xl border ${isLight ? "bg-well border-line" : "bg-raised border-line"} flex flex-col items-center justify-center text-center space-y-3`}>
           <div className="w-14 h-14 shrink-0">
             <EngezBrandLogo themeMode={isLight ? "light" : "dark"} withContainer={true} className="w-full h-full object-contain" />
           </div>
           <div>
-            <h4 className={`font-sans font-bold text-base ${isLight ? "text-[#18202B]" : "text-[#F1F3F8]"}`}>
+            <h4 className={`font-sans font-bold text-base ${isLight ? "text-ink" : "text-ink"}`}>
               Engez Nafsak • <span lang="ar" dir="rtl" className="font-arabic">إنجز نفسك</span>
             </h4>
-            <p className={`text-xs ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"} mt-0.5`}>
-              Focused Academic & Exam Preparation Workspace
+            <p className={`text-xs ${isLight ? "text-ink-3" : "text-ink-2"} mt-0.5`}>
+              Study planner for exam students
             </p>
           </div>
         </div>
@@ -100,35 +100,35 @@ export default function UserGuideModal({
     {
       id: "countdown",
       badge: "Step 1 of 4",
-      title: "Exam Countdowns & Study Circle",
-      subtitle: "Keep track of every upcoming exam paper and stay accountable with classmates.",
+      title: "Exams and study friends",
+      subtitle: "Keep track of every paper and stay accountable with the people you study with.",
       icon: CalendarClock,
       accentColor: "#1F7A4C",
       points: [
         {
-          title: "Clear Paper Schedule",
-          desc: "Add your exams with paper code, exam board, target grade, and exact date and time."
+          title: "Every paper in one place",
+          desc: "Add each exam with its paper code, exam board, target grade, and exact date and time."
         },
         {
-          title: "Accessible Urgency Status",
-          desc: "Exams more than 10 days away are shown in a calm green 'On Track' theme, shifting to amber and red as exam day approaches."
+          title: "Urgency at a glance",
+          desc: "Each card shows the days, hours and minutes left, and its color grows more urgent as the paper gets closer."
         },
         {
-          title: "Study Circle Leaderboard",
-          desc: "Compare weekly focus minutes with invited study partners."
+          title: "Friends and rooms",
+          desc: "Share your 5-digit code, then compare weekly study time on a leaderboard."
         }
       ],
       preview: (
-        <div className={`p-3.5 rounded-xl border ${isLight ? "bg-[#E9F7EF] border-[#B7E4C7]" : "bg-[#143024] border-[#1F7A4C]/50"} space-y-2`}>
+        <div className={`p-3.5 rounded-xl border ${isLight ? "bg-ok-soft border-ok/30" : "bg-well border-ok/50"} space-y-2`}>
           <div className="flex justify-between items-center">
-            <span className={`text-xs font-semibold ${isLight ? "text-[#1F7A4C]" : "text-[#4ADE80]"}`}>
+            <span className={`text-xs font-semibold ${isLight ? "text-ok-text" : "text-ok-text"}`}>
               Cambridge IGCSE • 0580
             </span>
-            <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-md ${isLight ? "bg-white text-[#1F7A4C]" : "bg-[#191E28] text-[#4ADE80]"}`}>
-              On Track • 18 Days Left
+            <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-md ${isLight ? "bg-card text-ok-text" : "bg-well text-ok-text"}`}>
+              On track • 18 days left
             </span>
           </div>
-          <div className={`font-bold text-sm ${isLight ? "text-[#18202B]" : "text-[#F1F3F8]"}`}>
+          <div className={`font-bold text-sm ${isLight ? "text-ink" : "text-ink"}`}>
             Mathematics (Extended) — Paper 4
           </div>
         </div>
@@ -137,33 +137,33 @@ export default function UserGuideModal({
     {
       id: "timer",
       badge: "Step 2 of 4",
-      title: "Focus Timer & Exam Paper Presets",
-      subtitle: "Practice under real paper durations or run structured Pomodoro study intervals.",
+      title: "Focus timer",
+      subtitle: "Time yourself against real paper lengths, or pick your own.",
       icon: Timer,
       accentColor: "#C25E42",
       points: [
         {
-          title: "Exam Paper Presets",
-          desc: "Switch between Pomodoro (25m), Paper 2 (45m), Paper 6 (60m), Paper 4 (75m), or Full Math (120m)."
+          title: "Paper lengths",
+          desc: "Start from the length of Paper 2, Paper 4, Paper 6 or a full Mathematics paper."
         },
         {
-          title: "Custom Duration & Fullscreen",
-          desc: "Set any custom hours and minutes or open distraction-free fullscreen mode."
+          title: "Your own length",
+          desc: "Set any hours and minutes, use the stopwatch to count up, or go full screen to remove distractions."
         },
         {
-          title: "Optional Rain Ambience",
-          desc: "Toggle gentle synthesized rain audio with a mute and volume control whenever you want background focus sound."
+          title: "Gentle rain",
+          desc: "Turn on a soft rain sound with its own volume control whenever you want background noise."
         }
       ],
       preview: (
-        <div className={`p-3.5 rounded-xl border ${isLight ? "bg-[#F6F7FA] border-[#E2E6EE]" : "bg-[#222938] border-[#2B3344]"} space-y-2`}>
+        <div className={`p-3.5 rounded-xl border ${isLight ? "bg-well border-line" : "bg-raised border-line"} space-y-2`}>
           <div className="flex items-center justify-between text-xs">
-            <span className={`font-semibold ${isLight ? "text-[#C25E42]" : "text-[#C084FC]"}`}>Paper 2 Preset (45m)</span>
-            <span className={`flex items-center gap-1 ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
-              <Volume2 size={12} /> Rain Ambience
+            <span className={`font-semibold ${isLight ? "text-accent-text" : "text-accent-text"}`}>Paper 2, 45 min</span>
+            <span className={`flex items-center gap-1 ${isLight ? "text-ink-3" : "text-ink-2"}`}>
+              <Volume2 size={12} /> Gentle rain
             </span>
           </div>
-          <div className={`text-center py-2 font-mono text-2xl font-bold tracking-wider ${isLight ? "text-[#18202B]" : "text-[#F1F3F8]"}`}>
+          <div className={`text-center py-2 font-mono text-2xl font-bold tracking-wider ${isLight ? "text-ink" : "text-ink"}`}>
             00:45:00
           </div>
         </div>
@@ -172,25 +172,25 @@ export default function UserGuideModal({
     {
       id: "habits",
       badge: "Step 3 of 4",
-      title: "Habit Tracker & Daily Routine",
-      subtitle: "Build steady daily study habits and log rest and mood.",
+      title: "Habits",
+      subtitle: "Build steady study habits and log your mood and sleep.",
       icon: Flame,
       accentColor: "#B86E00",
       points: [
         {
-          title: "Daily Checklist & Multi-Day Grid",
-          desc: "Use the compact Daily Checklist on phones or switch to the 7/14/21/30-day matrix on larger screens."
+          title: "Checklist or grid",
+          desc: "Use the checklist on a phone, or the 7, 14, 21 or 30 day grid on a larger screen."
         },
         {
-          title: "Mood & Sleep Logging",
-          desc: "Record your daily wellbeing (1–10) and sleep quality to see how rest affects your consistency."
+          title: "Mood and sleep",
+          desc: "Rate each day from 1 to 10 and see how rest affects your consistency."
         }
       ],
       preview: (
-        <div className={`p-3.5 rounded-xl border ${isLight ? "bg-[#F6F7FA] border-[#E2E6EE]" : "bg-[#222938] border-[#2B3344]"} space-y-1.5`}>
-          {["Complete 1 Past Paper", "Review Formula Sheet"].map((h, i) => (
-            <div key={i} className={`flex items-center gap-2 p-2 rounded-lg border text-xs font-medium ${isLight ? "bg-white border-[#E2E6EE] text-[#18202B]" : "bg-[#191E28] border-[#2B3344] text-[#F1F3F8]"}`}>
-              <CheckCircle2 size={14} className="text-[#1F7A4C] shrink-0" />
+        <div className={`p-3.5 rounded-xl border ${isLight ? "bg-well border-line" : "bg-raised border-line"} space-y-1.5`}>
+          {["Do one past paper", "Review the formula sheet"].map((h, i) => (
+            <div key={i} className={`flex items-center gap-2 p-2 rounded-lg border text-xs font-medium ${isLight ? "bg-card border-line text-ink" : "bg-well border-line text-ink"}`}>
+              <CheckCircle2 size={14} className="text-ok-text shrink-0" />
               <span className="truncate">{h}</span>
             </div>
           ))}
@@ -200,27 +200,27 @@ export default function UserGuideModal({
     {
       id: "scholar",
       badge: "Step 4 of 4",
-      title: "AI Tutor & Mark Scheme Assistant",
-      subtitle: "Upload past paper questions or notes for step-by-step explanations.",
+      title: "Tutor and paper checker",
+      subtitle: "Ask questions, or upload a past paper and get it marked step by step.",
       icon: GraduationCap,
       accentColor: "#C25E42",
       points: [
         {
-          title: "Attach Questions or Working",
-          desc: "Upload PDFs, text notes, or photos of your handwritten answers to review concepts."
+          title: "Ask anything",
+          desc: "Type or speak a question, or attach a photo of your working."
         },
         {
-          title: "Syllabus Breakdown",
-          desc: "Ask for step-by-step derivations and mark scheme keyword checks."
+          title: "Mark a paper",
+          desc: "Upload your answers and the mark scheme, and the tutor marks them question by question."
         }
       ],
       preview: (
-        <div className={`p-3.5 rounded-xl border ${isLight ? "bg-[#F6F7FA] border-[#E2E6EE]" : "bg-[#222938] border-[#2B3344]"} space-y-1.5 text-xs`}>
-          <div className={`font-semibold ${isLight ? "text-[#C25E42]" : "text-[#C084FC]"}`}>
-            Example Prompt
+        <div className={`p-3.5 rounded-xl border ${isLight ? "bg-well border-line" : "bg-raised border-line"} space-y-1.5 text-xs`}>
+          <div className={`font-semibold ${isLight ? "text-accent-text" : "text-accent-text"}`}>
+            Example question
           </div>
-          <p className={isLight ? "text-[#18202B]" : "text-[#F1F3F8]"}>
-            "Explain Le Chatelier's Principle when pressure increases and list key mark scheme terms."
+          <p className={isLight ? "text-ink" : "text-ink"}>
+            "Explain Le Chatelier's principle when pressure increases and list the key mark scheme terms."
           </p>
         </div>
       )
@@ -266,13 +266,13 @@ export default function UserGuideModal({
           onClick={(e) => e.stopPropagation()}
           className={`relative max-w-xl w-full rounded-2xl border shadow-2xl overflow-hidden my-auto ${
             isLight
-              ? "bg-[#FFFFFF] border-[#E2E6EE] text-[#18202B]"
-              : "bg-[#191E28] border-[#2B3344] text-[#F1F3F8]"
+              ? "bg-card border-line text-ink"
+              : "bg-well border-line text-ink"
           }`}
         >
           {/* Top Actions: Skip Guide & Close */}
           <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-inherit">
-            <span className={`text-xs font-semibold ${isLight ? "text-[#C25E42]" : "text-[#C084FC]"}`}>
+            <span className={`text-xs font-semibold ${isLight ? "text-accent-text" : "text-accent-text"}`}>
               {currentStep.badge}
             </span>
             <div className="flex items-center gap-2">
@@ -281,11 +281,11 @@ export default function UserGuideModal({
                 onClick={handleSkip}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer border ${
                   isLight
-                    ? "bg-[#F6F7FA] hover:bg-[#ECEFF5] border-[#D0D7E2] text-[#596474] hover:text-[#18202B]"
-                    : "bg-[#222938] hover:bg-[#2B3344] border-[#2B3344] text-[#B7C0CF] hover:text-[#F1F3F8]"
+                    ? "bg-well hover:bg-raised border-line text-ink-3 hover:text-ink"
+                    : "bg-raised hover:bg-raised border-line text-ink-2 hover:text-ink"
                 }`}
               >
-                Skip Guide
+                Skip guide
               </button>
               <button
                 type="button"
@@ -293,8 +293,8 @@ export default function UserGuideModal({
                 aria-label="Close guide"
                 className={`p-1.5 rounded-lg border transition cursor-pointer ${
                   isLight
-                    ? "bg-[#F6F7FA] hover:bg-[#ECEFF5] border-[#D0D7E2] text-[#596474]"
-                    : "bg-[#222938] hover:bg-[#2B3344] border-[#2B3344] text-[#B7C0CF]"
+                    ? "bg-well hover:bg-raised border-line text-ink-3"
+                    : "bg-raised hover:bg-raised border-line text-ink-2"
                 }`}
               >
                 <X size={15} />
@@ -316,7 +316,7 @@ export default function UserGuideModal({
                 <div className="flex items-center gap-3">
                   <div
                     className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      isLight ? "bg-[#FFF2ED] text-[#C25E42]" : "bg-[#222938] text-[#C084FC]"
+                      isLight ? "bg-accent-soft text-accent-text" : "bg-raised text-accent-text"
                     }`}
                   >
                     <StepIcon size={20} />
@@ -326,7 +326,7 @@ export default function UserGuideModal({
                   </h2>
                 </div>
 
-                <p className={`text-xs sm:text-sm leading-relaxed ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
+                <p className={`text-xs sm:text-sm leading-relaxed ${isLight ? "text-ink-3" : "text-ink-2"}`}>
                   {currentStep.subtitle}
                 </p>
 
@@ -335,12 +335,12 @@ export default function UserGuideModal({
                 <div className="space-y-2.5 pt-1">
                   {currentStep.points.map((pt, idx) => (
                     <div key={idx} className="flex items-start gap-2.5">
-                      <CheckCircle2 size={15} className={`shrink-0 mt-0.5 ${isLight ? "text-[#C25E42]" : "text-[#C084FC]"}`} />
+                      <CheckCircle2 size={15} className={`shrink-0 mt-0.5 ${isLight ? "text-accent-text" : "text-accent-text"}`} />
                       <div className="text-xs leading-relaxed">
-                        <span className={`font-bold ${isLight ? "text-[#18202B]" : "text-[#F1F3F8]"}`}>
+                        <span className={`font-bold ${isLight ? "text-ink" : "text-ink"}`}>
                           {pt.title}:{" "}
                         </span>
-                        <span className={isLight ? "text-[#596474]" : "text-[#B7C0CF]"}>
+                        <span className={isLight ? "text-ink-3" : "text-ink-2"}>
                           {pt.desc}
                         </span>
                       </div>
@@ -354,7 +354,7 @@ export default function UserGuideModal({
           {/* Bottom Bar */}
           <div
             className={`px-6 py-4 border-t flex items-center justify-between gap-3 ${
-              isLight ? "bg-[#F6F7FA] border-[#E2E6EE]" : "bg-[#10131A] border-[#2B3344]"
+              isLight ? "bg-well border-line" : "bg-card border-line"
             }`}
           >
             <div className="flex items-center gap-1.5">
@@ -364,16 +364,16 @@ export default function UserGuideModal({
                   type="button"
                   aria-label={`Go to step ${idx + 1}`}
                   onClick={() => setCurrentStepIndex(idx)}
-                  className={`h-2 rounded-full transition-all cursor-pointer ${
+                  className={`h-2 rounded-full transition cursor-pointer ${
                     currentStepIndex === idx
-                      ? "w-6 bg-[#C25E42]"
+                      ? "w-6 bg-accent"
                       : isLight
-                      ? "w-2 bg-[#D0D7E2]"
-                      : "w-2 bg-[#2B3344]"
+                      ? "w-2 bg-raised"
+                      : "w-2 bg-raised"
                   }`}
                 />
               ))}
-              <span className={`text-xs font-mono ml-2 ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
+              <span className={`text-xs font-mono ml-2 ${isLight ? "text-ink-3" : "text-ink-2"}`}>
                 {currentStepIndex + 1}/{steps.length}
               </span>
             </div>
@@ -385,8 +385,8 @@ export default function UserGuideModal({
                   onClick={handlePrev}
                   className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center gap-1 border ${
                     isLight
-                      ? "bg-white hover:bg-[#ECEFF5] border-[#D0D7E2] text-[#18202B]"
-                      : "bg-[#222938] hover:bg-[#2B3344] border-[#2B3344] text-[#F1F3F8]"
+                      ? "bg-card hover:bg-raised border-line text-ink"
+                      : "bg-raised hover:bg-raised border-line text-ink"
                   }`}
                 >
                   <ArrowLeft size={13} />
@@ -397,9 +397,9 @@ export default function UserGuideModal({
               <button
                 type="button"
                 onClick={handleNext}
-                className="min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-semibold bg-[#C25E42] hover:bg-[#B25136] text-white transition cursor-pointer flex items-center gap-1.5"
+                className="min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-semibold bg-accent hover:bg-accent-hover text-on-accent transition cursor-pointer flex items-center gap-1.5"
               >
-                <span>{isLastStep ? "Open Workspace" : "Next"}</span>
+                <span>{isLastStep ? "Done" : "Next"}</span>
                 {isLastStep ? <CheckCircle2 size={14} /> : <ArrowRight size={14} />}
               </button>
             </div>

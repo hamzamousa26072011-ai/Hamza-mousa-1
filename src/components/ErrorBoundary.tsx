@@ -57,48 +57,48 @@ export class ErrorBoundary extends (React.Component as new (props: Props) => any
         this.state.error?.message?.includes("exceeded the quota");
 
       return (
-        <div className="min-h-screen w-full bg-[#FAF9F5] text-[#1D1D1B] flex items-center justify-center p-4 font-sans">
-          <div className="max-w-lg w-full bg-white border border-[#E8D7C9] rounded-3xl p-6 sm:p-8 shadow-xl space-y-6 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-[#FFF1EC] text-[#C96F55] border border-[#E8D7C9] flex items-center justify-center mx-auto shadow-xs">
-              <AlertTriangle size={28} />
+        <div className="flex min-h-screen w-full items-center justify-center bg-canvas p-4 font-sans text-ink">
+          <div role="alert" className="w-full max-w-md rounded-2xl border border-line bg-card p-6 text-center shadow-md sm:p-8">
+            <div className="mx-auto grid size-12 place-items-center rounded-full border border-line-strong bg-well text-accent-text">
+              <AlertTriangle size={22} />
             </div>
 
-            <div className="space-y-2">
-              <h1 className="text-xl font-bold font-sans tracking-tight text-[#1D1D1B]">
-                {isQuotaError ? "Storage Limit Reached" : "Engez Workspace Recovery"}
-              </h1>
-              <p className="text-xs text-[#77736B] leading-relaxed max-w-sm mx-auto">
-                {isQuotaError
-                  ? "A large document or image attachment exceeded the browser's local cache quota. Your session is protected."
-                  : "An unexpected rendering event was intercepted. You can reload your workspace smoothly."}
-              </p>
-            </div>
+            <h1 className="mt-5 font-serif text-[26px] font-normal leading-tight text-ink">
+              {isQuotaError ? "This device is out of storage" : "Something went wrong"}
+            </h1>
+            <p className="mx-auto mt-2 max-w-[38ch] text-sm leading-relaxed text-ink-2">
+              {isQuotaError
+                ? "A large file or image filled the space this browser gives the app. Clearing the chat history frees it up. Your tasks and settings stay."
+                : "The page hit an unexpected problem. Reloading usually fixes it, and your tasks and settings stay saved on this device."}
+            </p>
 
             {this.state.error && (
-              <div className="text-left bg-[#FAF8F5] border border-[#E8D7C9] rounded-xl p-3 text-[11px] font-mono text-[#77736B] overflow-x-auto max-h-28">
-                <span className="font-bold text-[#1D1D1B] block mb-1">Diagnostic Details:</span>
-                {this.state.error.message || String(this.state.error)}
-              </div>
+              <details className="mt-4 rounded-lg border border-line bg-well px-3 py-2 text-left text-xs text-ink-3">
+                <summary className="cursor-pointer text-ink-2">Technical details</summary>
+                <p className="mt-2 max-h-28 overflow-auto break-words font-mono">
+                  {this.state.error.message || String(this.state.error)}
+                </p>
+              </details>
             )}
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <div className="mt-6 flex flex-col items-stretch gap-2 sm:flex-row sm:justify-center">
               <button
                 type="button"
                 onClick={this.handleReload}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#C96F55] hover:bg-[#B85F48] text-white text-xs font-mono font-bold transition flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-accent px-5 text-sm font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover active:scale-[0.98]"
               >
-                <RefreshCw size={14} />
-                <span>Reload Workspace</span>
+                <RefreshCw size={15} />
+                Reload
               </button>
 
               <button
                 type="button"
                 onClick={this.handleClearCacheAndReload}
-                className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#FAF9F5] hover:bg-rose-50 border border-[#E8D7C9] hover:border-rose-300 text-[#77736B] hover:text-rose-600 text-xs font-mono font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
-                title="Clears corrupted chat cache while preserving your account settings"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-line-strong px-5 text-sm font-medium text-ink-2 transition-colors duration-150 hover:bg-well hover:text-ink"
+                title="Clears the saved chat history and reloads. Your account settings are kept."
               >
-                <Trash2 size={13} />
-                <span>Reset Chat Cache & Reload</span>
+                <Trash2 size={14} />
+                Clear chat history and reload
               </button>
             </div>
           </div>

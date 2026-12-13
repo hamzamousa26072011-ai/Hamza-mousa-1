@@ -144,22 +144,22 @@ export default function HabitCompletionChart({
 
     return (
       <div
-        className={`p-3 rounded-xl border shadow-xl backdrop-blur-md text-xs z-50 min-w-[200px] max-w-[280px] transition-all ${
+        className={`p-3 rounded-xl border shadow-xl backdrop-blur-md text-xs z-50 min-w-[200px] max-w-[280px] transition ${
           isLight
-            ? "bg-white/95 border-[#E2E6EF] text-[#18202B] shadow-[#C25E42]/10"
-            : "bg-[#181D28]/95 border-[#2E374A] text-[#F1F3F8] shadow-black/40"
+            ? "bg-card/95 border-line text-ink shadow-sm/10"
+            : "bg-well/95 border-line text-ink shadow-black/40"
         }`}
       >
         <div className="flex items-center justify-between pb-2 mb-2 border-b border-inherit">
           <div className="flex items-center gap-1.5 font-semibold">
-            <Calendar size={13} className={isLight ? "text-[#C25E42]" : "text-[#8B5CF6]"} />
+            <Calendar size={13} className={isLight ? "text-accent-text" : "text-accent-text"} />
             <span>{data.fullDateLabel}</span>
           </div>
           {data.isToday && (
-            <span className={`px-1.5 py-0.5 text-[10px] font-bold rounded-md border ${
+            <span className={`px-1.5 py-0.5 text-xs font-bold rounded-md border ${
               isLight
-                ? "bg-[#FFF2ED] text-[#B25136] border-[#F0D5CC]"
-                : "bg-[#8B5CF6]/20 text-[#A78BFA] border-[#8B5CF6]/30"
+                ? "bg-accent-soft text-accent-text border-accent/30"
+                : "bg-accent/20 text-accent-text border-accent/30"
             }`}>
               Today
             </span>
@@ -168,20 +168,20 @@ export default function HabitCompletionChart({
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className={isLight ? "text-[#596474]" : "text-[#94A3B8]"}>Completed:</span>
-            <span className={`font-mono font-bold text-sm ${isLight ? "text-[#C25E42]" : "text-[#8B5CF6]"}`}>
+            <span className={isLight ? "text-ink-3" : "text-ink-3"}>Completed:</span>
+            <span className={`font-mono font-bold text-sm ${isLight ? "text-accent-text" : "text-accent-text"}`}>
               {data.completed} / {data.total}
-              <span className="text-[11px] font-normal ml-1 opacity-80">({data.rate}%)</span>
+              <span className="text-xs font-normal ml-1 opacity-80">({data.rate}%)</span>
             </span>
           </div>
 
           {/* Progress bar inside tooltip */}
-          <div className="w-full h-1.5 rounded-full overflow-hidden bg-black/10 dark:bg-white/10">
+          <div className="w-full h-1.5 rounded-full overflow-hidden bg-black/10 dark:bg-ink/10">
             <div
-              className={`h-full rounded-full transition-all duration-300 ${
+              className={`h-full rounded-full transition duration-300 ${
                 isLight
-                  ? "bg-gradient-to-r from-[#C25E42] to-[#FB923C]"
-                  : "bg-gradient-to-r from-[#8B5CF6] to-[#A78BFA]"
+                  ? " bg-accent"
+                  : " bg-accent"
               }`}
               style={{ width: `${Math.min(100, data.rate)}%` }}
             />
@@ -190,15 +190,15 @@ export default function HabitCompletionChart({
           {/* Completed habits list chips */}
           {data.completedHabitNames.length > 0 ? (
             <div className="pt-1">
-              <span className={`text-[10px] block mb-1 font-medium ${isLight ? "text-[#596474]" : "text-[#94A3B8]"}`}>
+              <span className={`text-xs block mb-1 font-medium ${isLight ? "text-ink-3" : "text-ink-3"}`}>
                 Completed habits:
               </span>
               <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1">
                 {data.completedHabitNames.map((h, idx) => (
                   <span
                     key={idx}
-                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                      isLight ? "bg-[#FFF2ED] text-[#B25136] border border-[#F0D5CC]/60" : "bg-[#8B5CF6]/20 text-[#DDD6FE]"
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-medium ${
+                      isLight ? "bg-accent-soft text-accent-text border border-accent/60" : "bg-accent/20 text-ink-2"
                     }`}
                   >
                     <span>{h.emoji}</span>
@@ -208,15 +208,15 @@ export default function HabitCompletionChart({
               </div>
             </div>
           ) : (
-            <p className={`text-[11px] italic pt-0.5 ${isLight ? "text-[#94A3B8]" : "text-[#64748B]"}`}>
+            <p className={`text-xs italic pt-0.5 ${isLight ? "text-ink-3" : "text-ink-3"}`}>
               No habits completed on this day
             </p>
           )}
 
           {/* Mood / Sleep info if logged */}
           {(data.mood !== undefined || data.sleep !== undefined) && (
-            <div className={`pt-1 border-t border-inherit flex items-center justify-between text-[10px] ${
-              isLight ? "text-[#596474]" : "text-[#94A3B8]"
+            <div className={`pt-1 border-t border-inherit flex items-center justify-between text-xs ${
+              isLight ? "text-ink-3" : "text-ink-3"
             }`}>
               {data.mood !== undefined && <span>Mood: {data.mood}/10</span>}
               {data.sleep !== undefined && <span>Sleep: {data.sleep}h</span>}
@@ -231,39 +231,19 @@ export default function HabitCompletionChart({
 
   return (
     <div
-      className={`rounded-2xl border p-5 transition-all duration-200 ${
+      className={`rounded-2xl border p-5 transition duration-200 ${
         isLight
-          ? "bg-[#FFFFFF] border-[#E2E6EF] shadow-sm"
-          : "bg-[#191E28] border-[#283040] shadow-md shadow-black/20"
+          ? "bg-card border-line shadow-sm"
+          : "bg-well border-line shadow-md shadow-black/20"
       }`}
     >
       {/* Top Header & Interactive Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-inherit">
-        <div className="flex items-center gap-2.5">
-          <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-              isLight ? "bg-[#FFF2ED] text-[#C25E42]" : "bg-[#8B5CF6]/20 text-[#A78BFA]"
-            }`}
-          >
-            <TrendingUp size={18} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-bold tracking-tight">
-                7-Day Habit Completion Summary
-              </h2>
-              <span
-                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase tracking-wider ${
-                  isLight ? "bg-[#FFF2ED] text-[#C25E42]" : "bg-[#8B5CF6]/20 text-[#C084FC]"
-                }`}
-              >
-                Recharts
-              </span>
-            </div>
-            <p className={`text-xs ${isLight ? "text-[#596474]" : "text-[#94A3B8]"}`}>
-              Trend of habits checked off over the last 7 days
-            </p>
-          </div>
+        <div>
+          <h2 className={`text-sm font-medium ${isLight ? "text-ink" : "text-warn-text"}`}>Last 7 days</h2>
+          <p className={`text-xs ${isLight ? "text-ink-3" : "text-ink-3"}`}>
+            Habits checked off each day
+          </p>
         </div>
 
         {/* View toggles: Metric & Chart Type */}
@@ -271,7 +251,7 @@ export default function HabitCompletionChart({
           {/* Count vs Rate toggle */}
           <div
             className={`flex items-center p-0.5 rounded-lg border text-xs font-medium ${
-              isLight ? "bg-[#F6F7FA] border-[#E2E6EF]" : "bg-[#12161F] border-[#2E374A]"
+              isLight ? "bg-well border-line" : "bg-card border-line"
             }`}
           >
             <button
@@ -280,14 +260,14 @@ export default function HabitCompletionChart({
               className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
                 metricMode === "count"
                   ? isLight
-                    ? "bg-[#C25E42] text-white shadow-xs font-semibold"
-                    : "bg-[#8B5CF6] text-white font-semibold"
+                    ? "bg-accent text-on-accent shadow-xs font-semibold"
+                    : "bg-accent text-on-accent font-semibold"
                   : isLight
-                  ? "text-[#596474] hover:text-[#18202B]"
-                  : "text-[#94A3B8] hover:text-white"
+                  ? "text-ink-3 hover:text-ink"
+                  : "text-ink-3 hover:text-ink"
               }`}
             >
-              Habits Count
+              Habits done
             </button>
             <button
               type="button"
@@ -295,35 +275,35 @@ export default function HabitCompletionChart({
               className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
                 metricMode === "rate"
                   ? isLight
-                    ? "bg-[#C25E42] text-white shadow-xs font-semibold"
-                    : "bg-[#8B5CF6] text-white font-semibold"
+                    ? "bg-accent text-on-accent shadow-xs font-semibold"
+                    : "bg-accent text-on-accent font-semibold"
                   : isLight
-                  ? "text-[#596474] hover:text-[#18202B]"
-                  : "text-[#94A3B8] hover:text-white"
+                  ? "text-ink-3 hover:text-ink"
+                  : "text-ink-3 hover:text-ink"
               }`}
             >
-              Success Rate %
+              Success rate
             </button>
           </div>
 
           {/* Area vs Bar toggle */}
           <div
             className={`flex items-center p-0.5 rounded-lg border text-xs font-medium ${
-              isLight ? "bg-[#F6F7FA] border-[#E2E6EF]" : "bg-[#12161F] border-[#2E374A]"
+              isLight ? "bg-well border-line" : "bg-card border-line"
             }`}
           >
             <button
               type="button"
               onClick={() => setChartType("area")}
-              title="Smooth Area Curve"
+              title="Area chart"
               className={`px-2 py-1 rounded-md transition cursor-pointer flex items-center gap-1 ${
                 chartType === "area"
                   ? isLight
-                    ? "bg-[#C25E42] text-white shadow-xs font-semibold"
-                    : "bg-[#8B5CF6] text-white font-semibold"
+                    ? "bg-accent text-on-accent shadow-xs font-semibold"
+                    : "bg-accent text-on-accent font-semibold"
                   : isLight
-                  ? "text-[#596474] hover:text-[#18202B]"
-                  : "text-[#94A3B8] hover:text-white"
+                  ? "text-ink-3 hover:text-ink"
+                  : "text-ink-3 hover:text-ink"
               }`}
             >
               <TrendingUp size={13} />
@@ -332,15 +312,15 @@ export default function HabitCompletionChart({
             <button
               type="button"
               onClick={() => setChartType("bar")}
-              title="Bar Chart"
+              title="Bar chart"
               className={`px-2 py-1 rounded-md transition cursor-pointer flex items-center gap-1 ${
                 chartType === "bar"
                   ? isLight
-                    ? "bg-[#C25E42] text-white shadow-xs font-semibold"
-                    : "bg-[#8B5CF6] text-white font-semibold"
+                    ? "bg-accent text-on-accent shadow-xs font-semibold"
+                    : "bg-accent text-on-accent font-semibold"
                   : isLight
-                  ? "text-[#596474] hover:text-[#18202B]"
-                  : "text-[#94A3B8] hover:text-white"
+                  ? "text-ink-3 hover:text-ink"
+                  : "text-ink-3 hover:text-ink"
               }`}
             >
               <BarChart2 size={13} />
@@ -354,21 +334,21 @@ export default function HabitCompletionChart({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 my-3.5">
         <div
           className={`p-2.5 rounded-xl border flex items-center gap-2.5 ${
-            isLight ? "bg-[#FFF2ED]/70 border-[#F0D5CC]" : "bg-[#8B5CF6]/10 border-[#8B5CF6]/25"
+            isLight ? "bg-accent-soft/70 border-accent/30" : "bg-accent/10 border-accent/25"
           }`}
         >
           <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-            isLight ? "bg-[#FFF2ED] text-[#C25E42]" : "bg-[#8B5CF6]/20 text-[#8B5CF6]"
+            isLight ? "bg-accent-soft text-accent-text" : "bg-accent/20 text-accent-text"
           }`}>
             <CheckCircle2 size={15} />
           </div>
           <div>
-            <span className={`text-[10px] uppercase font-semibold tracking-wider block ${
-              isLight ? "text-[#B25136]" : "text-[#C084FC]"
+            <span className={`text-xs uppercase font-semibold tracking-wider block ${
+              isLight ? "text-accent-text" : "text-accent-text"
             }`}>
-              7d Avg Rate
+              7-day average
             </span>
-            <span className={`text-base font-bold font-mono ${isLight ? "text-[#C25E42]" : "text-[#8B5CF6]"}`}>
+            <span className={`text-base font-bold font-mono ${isLight ? "text-accent-text" : "text-accent-text"}`}>
               {summaryMetrics.avgRate}%
             </span>
           </div>
@@ -376,15 +356,15 @@ export default function HabitCompletionChart({
 
         <div
           className={`p-2.5 rounded-xl border flex items-center gap-2.5 ${
-            isLight ? "bg-[#F8FAFC] border-[#E2E8F0]" : "bg-[#12161F] border-[#283040]"
+            isLight ? "bg-well border-line" : "bg-card border-line"
           }`}
         >
-          <div className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-500 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-ok/20 text-ok-text flex items-center justify-center shrink-0">
             <Award size={15} />
           </div>
           <div>
-            <span className={`text-[10px] uppercase font-semibold tracking-wider block ${
-              isLight ? "text-[#64748B]" : "text-[#94A3B8]"
+            <span className={`text-xs uppercase font-semibold tracking-wider block ${
+              isLight ? "text-ink-3" : "text-ink-3"
             }`}>
               Completions
             </span>
@@ -397,17 +377,17 @@ export default function HabitCompletionChart({
 
         <div
           className={`p-2.5 rounded-xl border flex items-center gap-2.5 ${
-            isLight ? "bg-[#F8FAFC] border-[#E2E8F0]" : "bg-[#12161F] border-[#283040]"
+            isLight ? "bg-well border-line" : "bg-card border-line"
           }`}
         >
-          <div className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-warn/20 text-warn-text flex items-center justify-center shrink-0">
             <Flame size={15} />
           </div>
           <div>
-            <span className={`text-[10px] uppercase font-semibold tracking-wider block ${
-              isLight ? "text-[#64748B]" : "text-[#94A3B8]"
+            <span className={`text-xs uppercase font-semibold tracking-wider block ${
+              isLight ? "text-ink-3" : "text-ink-3"
             }`}>
-              Active Streak
+              Current streak
             </span>
             <span className="text-base font-bold font-mono">
               {summaryMetrics.streak} {summaryMetrics.streak === 1 ? "day" : "days"}
@@ -417,17 +397,17 @@ export default function HabitCompletionChart({
 
         <div
           className={`p-2.5 rounded-xl border flex items-center gap-2.5 ${
-            isLight ? "bg-[#F8FAFC] border-[#E2E8F0]" : "bg-[#12161F] border-[#283040]"
+            isLight ? "bg-well border-line" : "bg-card border-line"
           }`}
         >
-          <div className="w-7 h-7 rounded-lg bg-sky-500/20 text-sky-500 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-info/20 text-info-text flex items-center justify-center shrink-0">
             <Calendar size={15} />
           </div>
           <div>
-            <span className={`text-[10px] uppercase font-semibold tracking-wider block ${
-              isLight ? "text-[#64748B]" : "text-[#94A3B8]"
+            <span className={`text-xs uppercase font-semibold tracking-wider block ${
+              isLight ? "text-ink-3" : "text-ink-3"
             }`}>
-              Best 7d Day
+              Best day
             </span>
             <span className="text-sm font-bold font-mono truncate block max-w-[100px]">
               {summaryMetrics.bestDay?.displayLabel || "N/A"} ({summaryMetrics.bestDay?.completed || 0})
@@ -440,13 +420,13 @@ export default function HabitCompletionChart({
       {habits.length === 0 ? (
         <div
           className={`h-56 rounded-xl border border-dashed flex flex-col items-center justify-center p-6 text-center ${
-            isLight ? "bg-[#F6F7FA] border-[#CBD2E0]" : "bg-[#10131A]/60 border-[#364054]"
+            isLight ? "bg-well border-line" : "bg-card/60 border-line"
           }`}
         >
-          <TrendingUp size={28} className={`${isLight ? "text-[#C25E42]" : "text-[#8B5CF6]"} mb-2 opacity-60`} />
-          <p className="text-sm font-semibold">No habits tracked yet</p>
-          <p className={`text-xs mt-1 max-w-sm ${isLight ? "text-[#596474]" : "text-[#94A3B8]"}`}>
-            Add your daily habits using the button above to visualize your 7-day completion trend here.
+          <TrendingUp size={28} className={`${isLight ? "text-accent-text" : "text-accent-text"} mb-2 opacity-60`} />
+          <p className="text-sm font-semibold">No habits yet</p>
+          <p className={`text-xs mt-1 max-w-sm ${isLight ? "text-ink-3" : "text-ink-3"}`}>
+            Add a habit and the last 7 days show up here.
           </p>
         </div>
       ) : (
@@ -572,15 +552,15 @@ export default function HabitCompletionChart({
 
       {/* Chart Footer Indicator */}
       <div
-        className={`mt-2.5 pt-2.5 border-t flex flex-wrap items-center justify-between text-[11px] font-mono ${
-          isLight ? "border-[#E2E6EF] text-[#64748B]" : "border-[#283040] text-[#94A3B8]"
+        className={`mt-2.5 pt-2.5 border-t flex flex-wrap items-center justify-between text-xs font-mono ${
+          isLight ? "border-line text-ink-3" : "border-line text-ink-3"
         }`}
       >
         <span className="flex items-center gap-1.5">
-          <span className={`w-2 h-2 rounded-full inline-block ${isLight ? "bg-[#C25E42]" : "bg-[#8B5CF6]"}`} />
+          <span className={`w-2 h-2 rounded-full inline-block ${isLight ? "bg-accent" : "bg-accent"}`} />
           7-day window: {chartData[0]?.displayLabel} → {chartData[6]?.displayLabel}
         </span>
-        <span className={`font-semibold ${isLight ? "text-[#C25E42]" : "text-[#8B5CF6]"}`}>
+        <span className={`font-semibold ${isLight ? "text-accent-text" : "text-accent-text"}`}>
           {summaryMetrics.totalCompleted7d} total habits completed this week
         </span>
       </div>

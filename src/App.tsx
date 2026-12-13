@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { Task, PastPaper, ChatMessage, StudyApp, HabitItem, HabitDayLog } from "./types";
+import { motion, AnimatePresence, MotionConfig } from "motion/react";
+import { Task, PastPaper, ChatMessage, StudyApp, HabitItem, HabitDayLog, PlannerTask } from "./types";
 import { useScreenWakeLock } from "./hooks/useScreenWakeLock";
 import { onAuthStateChanged, User } from "firebase/auth";
+import { syncSupabaseSession, supabase, pullUserData } from "./lib/supabase";
 import { 
   auth, 
   fetchUserWorkspace, 
@@ -53,17 +54,25 @@ import {
   Key,
   RefreshCw,
   X,
-  HelpCircle
+  HelpCircle,
+  Plus,
+  Play,
+  Pause,
+  Moon,
+  Sun
 } from "lucide-react";
 import UserGuideModal from "./components/UserGuideModal";
 
 // Import modular components
-import Sidebar from "./components/Sidebar";
+import TopNav from "./components/TopNav";
+import CommandPalette, { PaletteCommand } from "./components/CommandPalette";
+import AuthModal from "./components/AuthModal";
+import { ALL_TABS } from "./lib/nav";
+import { isCloudAccount } from "./lib/account";
+import { pageVariants } from "./lib/motion";
 import Celebration from "./components/Celebration";
 import DashboardTab from "./components/DashboardTab";
 import DailyPlannerTab from "./components/DailyPlannerTab";
-import HabitTrackerTab from "./components/HabitTrackerTab";
-import AiScholarTab from "./components/AiScholarTab";
 import StudyAppsTab from "./components/StudyAppsTab";
 import FocusTab, { StopwatchLap } from "./components/FocusTab";
 import SettingsTab from "./components/SettingsTab";
@@ -73,9 +82,8 @@ import PrivacyPolicyModal from "./components/PrivacyPolicyModal";
 import { DomainDnsModal } from "./components/DomainDnsModal";
 import { ExamCountdownTab } from "./components/ExamCountdownTab";
 import FriendsTab from "./components/FriendsTab";
+import Landing from "./components/Landing";
 import { ExamItem, FriendItem, FriendRequestItem, FriendGroup, FriendGroupMember } from "./types";
-import { CyberWaveBackground } from "./components/CyberWaveBackground";
-import { EngezBrandLogo } from "./components/EngezBrandLogo";
 import { pauseSoundscape } from "./lib/ambientSoundscapes";
 import { 
   checkPayloadForThreats, 
@@ -93,8 +101,57 @@ import {
   isTestSubject
 } from "./lib/friendService";
 
+// The tutor (PDF, OCR and maths libraries) and the habit chart are the heaviest pages. They load on
+// demand and are fetched quietly once the app is idle, so opening them still feels instant.
+const loadHabitTrackerTab = () => import("./components/HabitTrackerTab");
+const loadAiScholarTab = () => import("./components/AiScholarTab");
+const HabitTrackerTab = React.lazy(loadHabitTrackerTab);
+const AiScholarTab = React.lazy(loadAiScholarTab);
+
+function TabLoading() {
+  return (
+    <div role="status" aria-live="polite" className="flex min-h-[40vh] items-center justify-center text-sm text-ink-3">
+      Loading
+    </div>
+  );
+}
+
 export default function App() {
-  const [currentTab, setCurrentTab] = useState<string>("dashboard");
+  // Warm the lazy pages once the browser has nothing better to do.
+  useEffect(() => {
+    const warm = () => {
+      loadHabitTrackerTab().catch(() => {});
+      loadAiScholarTab().catch(() => {});
+    };
+    const w = window as any;
+    if (typeof w.requestIdleCallback === "function") {
+      const id = w.requestIdleCallback(warm, { timeout: 5000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const id = window.setTimeout(warm, 3000);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  // The open page lives in the URL hash (#planner, #habits ...) so links, refresh and the back button all work.
+  const tabFromHash = () => {
+    const id = typeof window !== "undefined" ? window.location.hash.replace("#", "") : "";
+    return ALL_TABS.some((t) => t.id === id) ? id : "dashboard";
+  };
+  const [currentTab, setCurrentTab] = useState<string>(tabFromHash);
+  useEffect(() => {
+    const onHashChange = () => setCurrentTab(tabFromHash());
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+  useEffect(() => {
+    const wanted = currentTab === "dashboard" && !window.location.hash ? "" : `#${currentTab}`;
+    if (wanted && window.location.hash !== wanted) {
+      window.history.pushState(null, "", wanted);
+    }
+    const tab = ALL_TABS.find((t) => t.id === currentTab);
+    document.title = tab ? `${tab.title} | Engez Nafsak` : "Engez Nafsak";
+    if (tab) document.querySelector('meta[name="description"]')?.setAttribute("content", tab.description);
+  }, [currentTab]);
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
 
 
@@ -215,6 +272,11 @@ export default function App() {
            localStorage.getItem("ENGEZ_DISMISSED_ONBOARDING") === "true" ||
            sessionStorage.getItem("ENGEZ_DISMISSED_ONBOARDING") === "true";
   });
+
+  // A guest pressed "Sign in": show the sign-in dialog over their session until they sign in or close it.
+  const [signInRequested, setSignInRequested] = useState(false);
+  // New visitors meet the landing page first. Choosing sign in hands over to the sign-in dialog.
+  const [landingPassed, setLandingPassed] = useState(false);
 
   const [authMethod, setAuthMethod] = useState<"options" | "email_login" | "email_signup">("options");
   const [email, setEmail] = useState("");
@@ -807,20 +869,19 @@ export default function App() {
 
   // SYSTEM LOGISTICS AND DISPLAY SETTINGS
   const [settings, setSettings] = useState(() => {
+    // A saved explicit choice wins. Otherwise follow the system theme (index.html applies the same rule before first paint).
     const hasExplicitThemeChoice = localStorage.getItem("ENGEZ_THEME_USER_OVERRIDE");
+    const systemTheme: "light" | "dark" =
+      "light";
     const saved = localStorage.getItem("ENGEZ_SETTINGS_V3");
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (!hasExplicitThemeChoice) {
-          return {
-            ...parsed,
-            themeMode: "dark" as "light" | "dark"
-          };
-        }
         return {
           ...parsed,
-          themeMode: parsed.themeMode || "dark"
+          themeMode: (hasExplicitThemeChoice && (parsed.themeMode === "light" || parsed.themeMode === "dark")
+            ? parsed.themeMode
+            : systemTheme) as "light" | "dark"
         };
       } catch (e) {
         console.error("Failed to parse settings:", e);
@@ -828,7 +889,7 @@ export default function App() {
     }
     return {
       timeSystem: "12" as "12" | "24",
-      themeMode: "dark" as "light" | "dark"
+      themeMode: systemTheme
     };
   });
 
@@ -845,12 +906,14 @@ export default function App() {
       root.setAttribute("data-theme", "engez-dark");
     }
 
-    // Dynamically update favicon and touch icons to match the active theme
+    // Keep the browser chrome, favicon and touch icon in step with the active theme
+    const themeColor = document.querySelector<HTMLMetaElement>("meta[name='theme-color']");
+    if (themeColor) themeColor.content = settings.themeMode === "light" ? "#f5f1e8" : "#12110f";
     const favicon = document.querySelector<HTMLLinkElement>("link[rel*='icon']");
     const appleIcon = document.querySelector<HTMLLinkElement>("link[rel='apple-touch-icon']");
-    const iconPath = settings.themeMode === "light" 
-      ? "/engez_brand_emblem.svg?v=4" 
-      : "/engez_brand_emblem_dark.svg?v=4";
+    const iconPath = settings.themeMode === "light"
+      ? "/engez_brand_emblem.svg?v=5"
+      : "/engez_brand_emblem_dark.svg?v=5";
     if (favicon) {
       favicon.href = iconPath;
     }
@@ -868,6 +931,60 @@ export default function App() {
       ...newSettingsFields
     }));
   };
+
+  const handleToggleTheme = () => {
+    handleUpdateSettings({ themeMode: settings.themeMode === "light" ? "dark" : "light" });
+  };
+
+  // DAILY PLANNER TASKS live here, not inside the planner tab, so the planner, the overview,
+  // the header count and the phone dock all show the same list.
+  const [plannerTasks, setPlannerTasks] = useState<PlannerTask[]>(() => {
+    try {
+      const saved = localStorage.getItem("ENGEZ_DAILY_PLANNER_TASKS_V1");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.filter(
+            (t: PlannerTask) =>
+              t.id !== "default_task_1" &&
+              t.id !== "default_task_2" &&
+              !t.title?.toLowerCase().includes("cambridge math past paper 4") &&
+              !t.title?.toLowerCase().includes("biology chapter 5 cell division")
+          );
+        }
+      }
+    } catch {
+      // fall back to an empty list
+    }
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("ENGEZ_DAILY_PLANNER_TASKS_V1", JSON.stringify(plannerTasks));
+    } catch (err) {
+      console.warn("Could not save daily planner tasks to localStorage:", err);
+    }
+  }, [plannerTasks]);
+
+  const handleTogglePlannerTask = (id: string) => {
+    setPlannerTasks((prev) => prev.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t)));
+  };
+
+  const plannerTasksLeft = plannerTasks.filter((t) => !t.completed).length;
+
+  // SEARCH PALETTE (Ctrl or Cmd + K)
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Add new task on matrices: connects to express api server with WAF validation
   const handleAddTask = async (newTaskData: Omit<Task, "id" | "completed">) => {
@@ -948,7 +1065,7 @@ export default function App() {
                 ...t,
                 estimatedMinutes: 40,
                 difficulty: "Medium",
-                aiTip: "Ready in high-efficiency local mode. Check mark scheme guidelines!",
+                aiTip: "Ready in local mode. Check the mark scheme guidelines.",
                 aiBreakdown: "Classified assessment assigned.",
                 isPrioritizing: false,
               }
@@ -1117,9 +1234,13 @@ export default function App() {
         apps: updatedApps,
         papers
       }).catch((err) => console.warn("App workspace save notice:", err));
-      setAppSavedNotice(`"${freshApp.name}" saved to your account!`);
+      setAppSavedNotice(
+        isCloudAccount(currentUser)
+          ? `"${freshApp.name}" saved to your account.`
+          : `"${freshApp.name}" saved on this device. Sign in to keep it across devices.`
+      );
     } else {
-      setAppSavedNotice(`"${freshApp.name}" saved locally. Sign in to keep it permanently!`);
+      setAppSavedNotice(`"${freshApp.name}" saved on this device. Sign in to keep it across devices.`);
     }
 
     setTimeout(() => setAppSavedNotice(null), 4000);
@@ -1607,46 +1728,7 @@ export default function App() {
       } catch (e) {}
     }
 
-    return [
-      {
-        id: "group_igcse_high",
-        name: "IGCSE High Achievers",
-        code: "IGCSE-TOP-2026",
-        description: "Targeting all 9s / A*s in Cambridge & Edexcel May/June sessions.",
-        weeklyGoalMinutes: 1500,
-        members: [
-          {
-            id: "mem_currentUser",
-            username: friendUsername || "@student",
-            displayName: currentUser?.displayName || "You",
-            focusMinutesThisWeek: totalFocusMinutes || 0,
-            streak: streak || 0,
-            isCurrentUser: true,
-            status: focusModeActive ? "studying" : "online",
-            role: "admin"
-          }
-        ]
-      },
-      {
-        id: "group_midnight",
-        name: "Midnight Study Squad",
-        code: "MIDNIGHT-FOCUS",
-        description: "Late night silent library session for deep revision blocks.",
-        weeklyGoalMinutes: 1200,
-        members: [
-          {
-            id: "mem_currentUser",
-            username: friendUsername || "@student",
-            displayName: currentUser?.displayName || "You",
-            focusMinutesThisWeek: totalFocusMinutes || 0,
-            streak: streak || 0,
-            isCurrentUser: true,
-            status: focusModeActive ? "studying" : "online",
-            role: "admin"
-          }
-        ]
-      }
-    ];
+    return [];
   });
 
   // Keep current user's actual focus minutes & activity synced across all group leaderboards (purging test subjects)
@@ -1747,7 +1829,11 @@ export default function App() {
       setIsAuthLoading(false);
     }, 3000);
 
+    // Coming back from Google: copy the Supabase session into the app's user record before the listener reads it.
+    const sessionReady = syncSupabaseSession().catch(() => false);
+
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      await sessionReady;
       clearTimeout(fallbackTimer);
       
       const storedSimulated = localStorage.getItem("ENGEZ_SIMULATED_USER");
@@ -1781,6 +1867,8 @@ export default function App() {
         } catch (e) {}
 
         try {
+          // Google users: bring their cloud copy down first so the loaders below find it
+          await pullUserData(activeUser.uid);
           // Fetch user workspace (tries Firestore -> server API backup -> local cache)
           const cloudData = await fetchUserWorkspace(activeUser.uid);
           if (cloudData) {
@@ -2024,7 +2112,12 @@ export default function App() {
     };
   }, [currentUser, streak, subjects, tasks, apps, papers, habits, habitLogs, habitStartDate]);
 
+  useEffect(() => {
+    if (currentUser && !currentUser.isAnonymous) setSignInRequested(false);
+  }, [currentUser]);
+
   const handleOpenAuthModal = async () => {
+    setSignInRequested(true);
     setDismissedOnboarding(false);
     setEmail("");
     setPassword("");
@@ -2049,6 +2142,7 @@ export default function App() {
       setPassword("");
       setDisplayName("");
       await googleLogout();
+      try { await supabase.auth.signOut(); } catch (e) {}
       setCurrentUser(null);
       setOfflineMode(false);
       setApps(DEFAULT_STUDY_APPS);
@@ -2060,870 +2154,427 @@ export default function App() {
     }
   };
 
+  // ---- Shell wiring ----
+  const focusActive = focusModeActive || stopwatchActive;
+  const focusLabel = focusToolMode === "stopwatch" ? formatStopwatchTime(stopwatchSeconds) : formatFocusTime();
+  const pendingRequestsCount = friendRequests.filter((r) => r.status === "pending").length;
+
+  const goTo = (tab: string) => {
+    setCurrentTab(tab);
+    window.scrollTo(0, 0);
+  };
+
+  const startTaskInTimer = (minutes: number, _taskTitle?: string) => {
+    handleDurationChange(minutes);
+    goTo("focus");
+    handleStartFocus();
+  };
+
+  const paletteCommands: PaletteCommand[] = [
+    ...ALL_TABS.map((t) => ({
+      id: `go-${t.id}`,
+      label: t.title,
+      group: "Go to" as const,
+      icon: t.icon,
+      keywords: t.label,
+      run: () => goTo(t.id),
+    })),
+    {
+      id: "act-add-task",
+      label: "Add a task",
+      group: "Actions" as const,
+      icon: Plus,
+      keywords: "new todo planner write",
+      run: () => {
+        goTo("planner");
+        window.setTimeout(() => document.getElementById("planner-task-input")?.focus(), 450);
+      },
+    },
+    ...(focusToolMode === "timer"
+      ? [
+          {
+            id: "act-timer",
+            label: focusModeActive ? "Pause the timer" : "Start the timer",
+            group: "Actions" as const,
+            icon: focusModeActive ? Pause : Play,
+            keywords: "focus study session countdown",
+            hint: formatFocusTime(),
+            run: () => (focusModeActive ? handlePauseFocus() : handleStartFocus()),
+          },
+        ]
+      : []),
+    {
+      id: "act-theme",
+      label: settings.themeMode === "light" ? "Switch to the dark theme" : "Switch to the light theme",
+      group: "Actions" as const,
+      icon: settings.themeMode === "light" ? Moon : Sun,
+      keywords: "appearance dark light mode night",
+      run: handleToggleTheme,
+    },
+    {
+      id: "act-guide",
+      label: "How it works",
+      group: "Actions" as const,
+      icon: HelpCircle,
+      keywords: "guide help tour",
+      run: () => setIsGuideOpen(true),
+    },
+    {
+      id: "act-privacy",
+      label: "Privacy policy",
+      group: "Actions" as const,
+      icon: ShieldCheck,
+      keywords: "data terms",
+      run: () => setIsPrivacyModalOpen(true),
+    },
+    currentUser
+      ? {
+          id: "act-signout",
+          label: "Sign out",
+          group: "Actions" as const,
+          icon: LogOut,
+          keywords: "log out account",
+          run: handleLogout,
+        }
+      : {
+          id: "act-signin",
+          label: "Sign in",
+          group: "Actions" as const,
+          icon: LogIn,
+          keywords: "log in account",
+          run: handleOpenAuthModal,
+        },
+  ];
+
+  const tabContent = (() => {
+    switch (currentTab) {
+      case "dashboard":
+        return (
+          <DashboardTab
+            plannerTasks={plannerTasks}
+            onTogglePlannerTask={handleTogglePlannerTask}
+            onStartTaskInTimer={startTaskInTimer}
+            exams={exams}
+            habits={habits}
+            habitLogs={habitLogs}
+            onUpdateHabitLogs={handleUpdateLogs}
+            focusModeActive={focusModeActive}
+            focusTimeRemaining={formatFocusTime()}
+            focusMinutesSelected={focusMinutesSelected}
+            onStartFocus={handleStartFocus}
+            onPauseFocus={handlePauseFocus}
+            onResetFocus={handleResetFocus}
+            onStopFocus={handleStopFocus}
+            isPaused={isTimerPaused}
+            focusSessionsCount={focusSessionsCount}
+            focusMinutesThisWeek={focusMinutesThisWeek}
+            onNavigateTab={goTo}
+            streak={streak}
+            subjectsCount={subjects.length}
+            themeMode={settings.themeMode}
+          />
+        );
+      case "planner":
+        return (
+          <DailyPlannerTab
+            themeMode={settings.themeMode}
+            currentUser={currentUser}
+            tasks={plannerTasks}
+            setTasks={setPlannerTasks}
+            onStartInTimer={startTaskInTimer}
+          />
+        );
+      case "countdown":
+        return (
+          <ExamCountdownTab
+            currentUser={currentUser}
+            exams={exams}
+            setExams={setExams}
+            friends={friends}
+            setFriends={setFriends}
+            friendRequests={friendRequests}
+            setFriendRequests={setFriendRequests}
+            friendUsername={friendUsername}
+            setFriendUsername={setFriendUsername}
+            inviteCode={fiveDigitCode || inviteCode}
+            setInviteCode={setInviteCode}
+            totalFocusMinutes={focusMinutesThisWeek || totalFocusMinutes}
+            userStreak={streak}
+            themeMode={settings.themeMode}
+          />
+        );
+      case "friends":
+        return (
+          <FriendsTab
+            currentUser={currentUser}
+            friends={friends}
+            setFriends={setFriends}
+            friendRequests={friendRequests}
+            setFriendRequests={setFriendRequests}
+            friendUsername={friendUsername}
+            setFriendUsername={setFriendUsername}
+            inviteCode={fiveDigitCode || inviteCode}
+            setInviteCode={setInviteCode}
+            fiveDigitCode={fiveDigitCode}
+            setFiveDigitCode={setFiveDigitCode}
+            friendGroups={friendGroups}
+            setFriendGroups={setFriendGroups}
+            focusMinutesThisWeek={focusMinutesThisWeek}
+            totalFocusMinutes={totalFocusMinutes}
+            onRecordMinute={handleRecordFocusMinute}
+            userStreak={streak}
+            focusModeActive={focusModeActive}
+            themeMode={settings.themeMode}
+          />
+        );
+      case "habits":
+        return (
+          <HabitTrackerTab
+            habits={habits}
+            habitLogs={habitLogs}
+            startDate={habitStartDate}
+            themeMode={settings.themeMode}
+            currentUser={currentUser}
+            onUpdateHabits={handleUpdateHabits}
+            onUpdateLogs={handleUpdateLogs}
+            onUpdateStartDate={handleUpdateStartDate}
+            onSaveNotice={(msg) => setAppSavedNotice(msg)}
+          />
+        );
+      case "scholar":
+        return (
+          <AiScholarTab
+            papers={papers}
+            selectedPaper={selectedPaper}
+            onSelectPaper={(paper) => setSelectedPaper(paper)}
+            currentUser={currentUser}
+            onLogin={handleOpenAuthModal}
+            onOpenAuthModal={handleOpenAuthModal}
+            onOpenPrivacyPolicy={() => setIsPrivacyModalOpen(true)}
+            themeMode={settings.themeMode}
+          />
+        );
+      case "focus":
+        return (
+          <FocusTab
+            focusModeActive={focusModeActive}
+            onStartFocus={handleStartFocus}
+            onPauseFocus={handlePauseFocus}
+            onResetFocus={handleResetFocus}
+            onStopFocus={handleStopFocus}
+            focusMinutesSelected={focusMinutesSelected}
+            onDurationChange={handleDurationChange}
+            focusTimeRemaining={formatFocusTime()}
+            isPaused={isTimerPaused}
+            themeMode={settings.themeMode}
+            onFullScreenChange={setIsFocusFullscreen}
+            onMinutePassed={handleRecordFocusMinute}
+            focusToolMode={focusToolMode}
+            onFocusToolModeChange={setFocusToolMode}
+            stopwatchSeconds={stopwatchSeconds}
+            stopwatchActive={stopwatchActive}
+            stopwatchPaused={stopwatchPaused}
+            stopwatchLaps={stopwatchLaps}
+            onStartStopwatch={handleStartStopwatch}
+            onPauseStopwatch={handlePauseStopwatch}
+            onResetStopwatch={handleResetStopwatch}
+            onLapStopwatch={handleLapStopwatch}
+            onClearStopwatchLaps={handleClearStopwatchLaps}
+          />
+        );
+      case "apps":
+        return (
+          <StudyAppsTab
+            apps={apps}
+            onAddApp={handleAddApp}
+            onEditApp={handleEditApp}
+            onDeleteApp={handleDeleteApp}
+            themeMode={settings.themeMode}
+            currentUser={currentUser}
+            appSavedNotice={appSavedNotice}
+            onResetDefaults={handleResetDefaultApps}
+            onOpenLoginModal={handleOpenAuthModal}
+          />
+        );
+      case "settings":
+        return (
+          <SettingsTab
+            settings={settings}
+            onUpdateSettings={handleUpdateSettings}
+            subjects={subjects}
+            onAddSubject={handleAddSubject}
+            onDeleteSubject={handleDeleteSubject}
+            focusMinutesSelected={focusMinutesSelected}
+            onDurationChange={handleDurationChange}
+            currentUser={currentUser}
+            onLogout={handleLogout}
+            onLogin={handleOpenAuthModal}
+            onGoogleLogin={handleGoogleLogin}
+            onOpenPrivacyPolicy={() => setIsPrivacyModalOpen(true)}
+            onOpenDnsModal={() => setShowDnsModal(true)}
+            onOpenUserGuide={() => setIsGuideOpen(true)}
+            isGoogleLoading={isGoogleLoading}
+            themeMode={settings.themeMode}
+          />
+        );
+      default:
+        return null;
+    }
+  })();
+
   return (
-    <div className={`flex min-h-screen ${
-      settings.themeMode === "light" ? "bg-[#FBF9F5] text-[#1A1614]" : "bg-[#090A10] text-[#F8FAFC]"
-    } overflow-x-hidden relative transition-colors duration-300 font-sans`}>
-      
-      {/* CYBER WAVE PERSPECTIVE GRID & CELESTIAL GLOWING SPHERES */}
-      <CyberWaveBackground isLight={settings.themeMode === "light"} />
+    <MotionConfig reducedMotion="user">
+      <div className="flex min-h-dvh flex-col bg-canvas font-sans text-ink">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[70] focus:rounded-lg focus:border focus:border-line-strong focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:text-ink focus:shadow-md"
+        >
+          Skip to content
+        </a>
 
-      {/* SLEEK COLLAPSIBLE NAVIGATION SIDEBAR */}
-      <Sidebar
-        currentTab={currentTab}
-        onTabChange={(tab) => setCurrentTab(tab)}
-        focusModeActive={focusModeActive || stopwatchActive}
-        focusTimeRemaining={focusToolMode === "stopwatch" ? formatStopwatchTime(stopwatchSeconds) : formatFocusTime()}
-        currentUser={currentUser}
-        isAuthLoading={isAuthLoading || isGoogleLoading}
-        onLogin={handleOpenAuthModal}
-        onLogout={handleLogout}
-        isFirestoreOffline={offlineMode}
-        themeMode={settings.themeMode}
-        pendingRequestsCount={friendRequests.filter(r => r.status === "pending").length}
-      />
-
-      {/* CORE FRAMEWORK STAGE */}
-      <main className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 lg:p-8 pb-28 md:pb-8 space-y-5 md:space-y-6 flex flex-col justify-between max-w-7xl mx-auto w-full smooth-scroll">
-        
-        {/* TOP STATUS & PROFILE HEADER BAR */}
-        <header className={`flex flex-row items-center justify-between gap-2 sm:gap-3 ${
-          settings.themeMode === "light" 
-            ? "bg-[#FFFFFF]/95 border-[#EBE4DC] text-[#1A1614] shadow-xs" 
-            : "bg-[#101322]/95 border-white/[0.08] text-white shadow-[0_12px_40px_-10px_rgba(0,0,0,0.85)]"
-        } border rounded-2xl p-2.5 sm:p-4 md:px-6 backdrop-blur-md transition-all duration-300`}>
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl ${
-              settings.themeMode === "light" 
-                ? "bg-[#FAF8F5] border-[#EBE4DC] shadow-2xs" 
-                : "bg-[#101322] border-[#8B5CF6]/35 shadow-[0_4px_14px_rgba(139,92,246,0.25)]"
-            } border p-0.5 flex items-center justify-center shrink-0 overflow-hidden hover:scale-105 transition-transform`}>
-              <EngezBrandLogo themeMode={settings.themeMode} withContainer={false} className="w-full h-full object-contain" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <span className={`font-extrabold ${settings.themeMode === "light" ? "text-[#1A1614]" : "text-[#F8FAFC]"} text-xs sm:text-base tracking-tight truncate font-sans`}>
-                  Engez Nafsak
-                </span>
-                <span className={`text-[8.5px] sm:text-[10px] font-sans font-bold ${
-                  settings.themeMode === "light" 
-                    ? "bg-[#FFF2ED] border-[#F2D5CA] text-[#C25E42]" 
-                    : "bg-[#8B5CF6]/15 border-[#8B5CF6]/35 text-[#C084FC]"
-                } border px-1.5 sm:px-2 py-0.5 rounded-md uppercase shrink-0`}>
-                  إنجز نفسك
-                </span>
-              </div>
-              <p className={`text-[9.5px] sm:text-[11px] ${settings.themeMode === "light" ? "text-[#82776E]" : "text-slate-400"} font-sans truncate hidden xs:block sm:block`}>
-                {subjects.length} Subjects Active • {tasks.filter(t => !t.completed).length} Tasks Left
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            {/* Live Focus Widget */}
-            <button
-              onClick={() => setCurrentTab("focus")}
-              className={`px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-mono font-bold flex items-center gap-1 sm:gap-2 transition cursor-pointer min-h-[38px] ${
-                (focusModeActive || stopwatchActive)
-                  ? settings.themeMode === "light"
-                    ? "bg-[#FFF2ED] border-[#F2D5CA] text-[#C25E42] animate-pulse"
-                    : "bg-[#8B5CF6]/25 border-[#8B5CF6]/50 text-[#C084FC] shadow-xs animate-pulse"
-                  : settings.themeMode === "light"
-                  ? "bg-[#F5EFE9] border-[#EBE4DC] text-[#1A1614] hover:bg-[#EDE4DC]"
-                  : "bg-[#161A2B] border-white/[0.08] text-white hover:bg-[#1E2338]"
-              }`}
-              title={focusToolMode === "stopwatch" ? "Stopwatch" : "Timer"}
-            >
-              <Clock size={13} className={(focusModeActive || stopwatchActive) ? (settings.themeMode === "light" ? "text-[#C25E42]" : "text-[#C084FC]") : settings.themeMode === "light" ? "text-[#82776E]" : "text-slate-400"} />
-              <span className="text-[10.5px] sm:text-xs">
-                {focusToolMode === "stopwatch" ? formatStopwatchTime(stopwatchSeconds) : formatFocusTime()}
-              </span>
-              {(focusModeActive || stopwatchActive) && <span className={`w-1.5 h-1.5 ${settings.themeMode === "light" ? "bg-[#C25E42]" : "bg-[#8B5CF6]"} rounded-full animate-ping`} />}
-            </button>
-
-            {/* User Guide Button */}
-            <button
-              onClick={() => setIsGuideOpen(true)}
-              className={`p-2 sm:px-3 sm:py-1.5 rounded-xl border text-xs font-mono font-bold flex items-center gap-1.5 transition cursor-pointer min-h-[38px] ${
-                settings.themeMode === "light"
-                  ? "bg-[#F5EFE9] hover:bg-[#EDE4DC] border-[#EBE4DC] text-[#1A1614]"
-                  : "bg-[#161A2B] hover:bg-[#1E2338] border-white/[0.08] text-white"
-              }`}
-              title="How to Use Website / User Guide"
-            >
-              <HelpCircle size={13} className={settings.themeMode === "light" ? "text-[#C25E42]" : "text-[#C084FC]"} />
-              <span className="hidden sm:inline">Guide</span>
-            </button>
-
-            {/* Streak Badge */}
-            <div className={`px-2 sm:px-3 py-1.5 rounded-xl ${
-              settings.themeMode === "light"
-                ? "bg-[#FFF2ED] border-[#F2D5CA] text-[#C25E42]"
-                : "bg-[#8B5CF6]/15 border-[#8B5CF6]/35 text-[#C084FC]"
-            } border text-[10.5px] sm:text-xs font-mono font-bold flex items-center gap-1 sm:gap-1.5 shadow-2xs min-h-[38px]`}>
-              <Flame size={12} className={`fill-current ${settings.themeMode === "light" ? "text-[#C25E42]" : "text-[#C084FC]"}`} />
-              <span>{streak}d</span>
-            </div>
-
-            {/* User Profile Pill */}
-            {currentUser ? (
-              <div className={`flex items-center gap-1.5 sm:gap-2 ${
-                settings.themeMode === "light"
-                  ? "bg-[#F5EFE9] border-[#EBE4DC] text-[#1A1614]"
-                  : "bg-[#161A2B] border-white/[0.08] text-[#F8FAFC]"
-              } border px-2 sm:px-3 py-1.5 rounded-xl min-h-[38px]`}>
-                {currentUser.photoURL ? (
-                  <img
-                    src={currentUser.photoURL}
-                    alt={currentUser.displayName || "User"}
-                    className={`w-5 h-5 sm:w-6 sm:h-6 rounded-lg object-cover border ${settings.themeMode === "light" ? "border-[#C25E42]/50" : "border-[#8B5CF6]/50"}`}
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <div className={`w-5 h-5 sm:w-6 sm:h-6 rounded-lg ${
-                    settings.themeMode === "light" ? "bg-[#FFF2ED] text-[#C25E42]" : "bg-[#8B5CF6]/20 text-[#C084FC] border border-[#8B5CF6]/40"
-                  } flex items-center justify-center text-xs font-bold`}>
-                    <UserIcon size={12} />
-                  </div>
-                )}
-                <span className={`text-xs font-bold ${settings.themeMode === "light" ? "text-[#1D1D1B]" : "text-[#FAF8F5]"} max-w-[90px] truncate hidden md:inline font-sans`}>
-                  {currentUser.displayName || currentUser.email?.split("@")[0] || "Scholar"}
-                </span>
-                <button
-                  onClick={handleLogout}
-                  className={`p-1 ${settings.themeMode === "light" ? "text-[#77736B] hover:text-[#B85C5C]" : "text-[#B8AFA6] hover:text-rose-400"} transition cursor-pointer`}
-                  title="Sign Out"
-                >
-                  <LogOut size={13} />
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={handleOpenAuthModal}
-                className={`px-3 sm:px-4 py-1.5 ${
-                  settings.themeMode === "light"
-                    ? "bg-[#C25E42] hover:bg-[#B25136] shadow-[#C25E42]/25"
-                    : "bg-[#8B5CF6] hover:bg-[#7C3AED] shadow-purple-500/25"
-                } shadow-md text-white rounded-xl text-[11px] sm:text-xs font-sans font-bold transition cursor-pointer flex items-center gap-1.5 min-h-[38px] active:scale-95`}
-              >
-                <LogIn size={13} />
-                <span className="hidden sm:inline">Sign In</span>
-              </button>
-            )}
-          </div>
-        </header>
-
-        {/* Main tabs routing switch */}
-        <div className="flex-1 flex flex-col">
-          <AnimatePresence mode="wait">
-            {currentTab === "dashboard" && (
-              <motion.div
-                key="dashboard"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="w-full flex-1 flex flex-col"
-              >
-                <DashboardTab
-                  tasks={tasks}
-                  focusModeActive={focusModeActive}
-                  focusTimeRemaining={formatFocusTime()}
-                  focusMinutesSelected={focusMinutesSelected}
-                  onStartFocus={handleStartFocus}
-                  onPauseFocus={handlePauseFocus}
-                  onResetFocus={handleResetFocus}
-                  onStopFocus={handleStopFocus}
-                  onNavigateTab={(tab) => setCurrentTab(tab)}
-                  streak={streak}
-                  isPaused={isTimerPaused}
-                  focusSessionsCount={focusSessionsCount}
-                  themeMode={settings.themeMode}
-                />
-              </motion.div>
-            )}
-
-            {currentTab === "planner" && (
-              <motion.div
-                key="planner"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="w-full flex-1 flex flex-col"
-              >
-                <DailyPlannerTab
-                  themeMode={settings.themeMode}
-                  currentUser={currentUser}
-                  onStartInTimer={(minutes, _taskTitle) => {
-                    handleDurationChange(minutes);
-                    setCurrentTab("focus");
-                    handleStartFocus();
-                  }}
-                />
-              </motion.div>
-            )}
-
-            {currentTab === "countdown" && (
-              <motion.div
-                key="countdown"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="w-full flex-1 flex flex-col"
-              >
-                <ExamCountdownTab
-                  currentUser={currentUser}
-                  exams={exams}
-                  setExams={setExams}
-                  friends={friends}
-                  setFriends={setFriends}
-                  friendRequests={friendRequests}
-                  setFriendRequests={setFriendRequests}
-                  friendUsername={friendUsername}
-                  setFriendUsername={setFriendUsername}
-                  inviteCode={fiveDigitCode || inviteCode}
-                  setInviteCode={setInviteCode}
-                  totalFocusMinutes={focusMinutesThisWeek || totalFocusMinutes}
-                  userStreak={streak}
-                  themeMode={settings.themeMode}
-                />
-              </motion.div>
-            )}
-
-            {currentTab === "friends" && (
-              <motion.div
-                key="friends"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="w-full flex-1 flex flex-col"
-              >
-                <FriendsTab
-                  currentUser={currentUser}
-                  friends={friends}
-                  setFriends={setFriends}
-                  friendRequests={friendRequests}
-                  setFriendRequests={setFriendRequests}
-                  friendUsername={friendUsername}
-                  setFriendUsername={setFriendUsername}
-                  inviteCode={fiveDigitCode || inviteCode}
-                  setInviteCode={setInviteCode}
-                  fiveDigitCode={fiveDigitCode}
-                  setFiveDigitCode={setFiveDigitCode}
-                  friendGroups={friendGroups}
-                  setFriendGroups={setFriendGroups}
-                  focusMinutesThisWeek={focusMinutesThisWeek}
-                  totalFocusMinutes={totalFocusMinutes}
-                  onRecordMinute={handleRecordFocusMinute}
-                  userStreak={streak}
-                  focusModeActive={focusModeActive}
-                  themeMode={settings.themeMode}
-                />
-              </motion.div>
-            )}
-
-            {currentTab === "habits" && (
-              <motion.div
-                key="habits"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="w-full flex-1 flex flex-col"
-              >
-                <HabitTrackerTab
-                  habits={habits}
-                  habitLogs={habitLogs}
-                  startDate={habitStartDate}
-                  themeMode={settings.themeMode}
-                  currentUser={currentUser}
-                  onUpdateHabits={handleUpdateHabits}
-                  onUpdateLogs={handleUpdateLogs}
-                  onUpdateStartDate={handleUpdateStartDate}
-                  onSaveNotice={(msg) => setAppSavedNotice(msg)}
-                />
-              </motion.div>
-            )}
-
-            {currentTab === "scholar" && (
-              <motion.div
-                key="scholar"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="w-full flex-1 flex flex-col"
-              >
-                <AiScholarTab
-                  papers={papers}
-                  selectedPaper={selectedPaper}
-                  onSelectPaper={(paper) => setSelectedPaper(paper)}
-                  currentUser={currentUser}
-                  onLogin={handleOpenAuthModal}
-                  onOpenAuthModal={handleOpenAuthModal}
-                  onOpenPrivacyPolicy={() => setIsPrivacyModalOpen(true)}
-                  themeMode={settings.themeMode}
-                />
-              </motion.div>
-            )}
-
-            {currentTab === "focus" && (
-              <motion.div
-                key="focus"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="w-full flex-1 flex flex-col"
-              >
-                <FocusTab
-                  focusModeActive={focusModeActive}
-                  onStartFocus={handleStartFocus}
-                  onPauseFocus={handlePauseFocus}
-                  onResetFocus={handleResetFocus}
-                  onStopFocus={handleStopFocus}
-                  focusMinutesSelected={focusMinutesSelected}
-                  onDurationChange={handleDurationChange}
-                  focusTimeRemaining={formatFocusTime()}
-                  isPaused={isTimerPaused}
-                  themeMode={settings.themeMode}
-                  onFullScreenChange={setIsFocusFullscreen}
-                  onMinutePassed={handleRecordFocusMinute}
-                  focusToolMode={focusToolMode}
-                  onFocusToolModeChange={setFocusToolMode}
-                  stopwatchSeconds={stopwatchSeconds}
-                  stopwatchActive={stopwatchActive}
-                  stopwatchPaused={stopwatchPaused}
-                  stopwatchLaps={stopwatchLaps}
-                  onStartStopwatch={handleStartStopwatch}
-                  onPauseStopwatch={handlePauseStopwatch}
-                  onResetStopwatch={handleResetStopwatch}
-                  onLapStopwatch={handleLapStopwatch}
-                  onClearStopwatchLaps={handleClearStopwatchLaps}
-                />
-              </motion.div>
-            )}
-
-            {currentTab === "apps" && (
-              <motion.div
-                key="apps"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="w-full flex-1 flex flex-col"
-              >
-                <StudyAppsTab
-                  apps={apps}
-                  onAddApp={handleAddApp}
-                  onEditApp={handleEditApp}
-                  onDeleteApp={handleDeleteApp}
-                  themeMode={settings.themeMode}
-                  currentUser={currentUser}
-                  appSavedNotice={appSavedNotice}
-                  onResetDefaults={handleResetDefaultApps}
-                  onOpenLoginModal={handleOpenAuthModal}
-                />
-              </motion.div>
-            )}
-
-            {currentTab === "settings" && (
-              <motion.div
-                key="settings"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="w-full flex-1 flex flex-col"
-              >
-                <SettingsTab
-                  settings={settings}
-                  onUpdateSettings={handleUpdateSettings}
-                  subjects={subjects}
-                  onAddSubject={handleAddSubject}
-                  onDeleteSubject={handleDeleteSubject}
-                  currentUser={currentUser}
-                  onLogout={handleLogout}
-                  onLogin={handleOpenAuthModal}
-                  onGoogleLogin={handleGoogleLogin}
-                  onOpenPrivacyPolicy={() => setIsPrivacyModalOpen(true)}
-                  onOpenDnsModal={() => setShowDnsModal(true)}
-                  onOpenUserGuide={!currentUser ? () => setIsGuideOpen(true) : undefined}
-                  isGoogleLoading={isGoogleLoading}
-                  themeMode={settings.themeMode}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Unified sleek footer */}
-        <footer className={`border-t ${
-          settings.themeMode === "light" ? "border-[#E8D7C9] text-[#77736B]" : "border-white/5 text-slate-400"
-        } pt-5 flex flex-col sm:flex-row items-center justify-between text-xs font-sans gap-3.5 mt-8 shrink-0`}>
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <span>Engez Nafsak (إنجز نفسك) • Engineered for Elite Academic Success</span>
-            <span className="hidden sm:inline">•</span>
-            <button
-              type="button"
-              onClick={() => setIsPrivacyModalOpen(true)}
-              className="underline hover:text-[#C96F55] transition cursor-pointer font-medium"
-            >
-              Privacy Policy
-            </button>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#66856D] animate-ping" />
-            <span>Cambridge, Edexcel, SAT & College Specs • Real-time Cloud Sync</span>
-          </div>
-        </footer>
-      </main>
-
-      {/* MOTIVATION CARD CELEBRATION POPUP */}
-      <Celebration
-        isVisible={celebrationVisible}
-        onClose={() => setCelebrationVisible(false)}
-      />
-
-      {/* UPGRADED MODERN AUTHENTICATION MODAL */}
-      <AnimatePresence>
-        {!isAuthLoading && !currentUser && !dismissedOnboarding && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
-            className={`fixed inset-0 ${
-              settings.themeMode === "light" ? "bg-black/40 backdrop-blur-md" : "bg-black/65 backdrop-blur-2xl"
-            } z-50 flex items-center justify-center p-4 overflow-y-auto`}
-          >
-            <motion.div
-              initial={{ opacity: 0, y: 20, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -20, scale: 0.96 }}
-              transition={{ type: "spring", damping: 25, stiffness: 240 }}
-              className={`w-full max-w-md max-h-[92dvh] overflow-y-auto ${
-                settings.themeMode === "light"
-                  ? "bg-[#FFFFFF] border-[#EBE4DC] text-[#1A1614] shadow-2xl"
-                  : "bg-[#101322] border-white/10 text-white shadow-[0_20px_60px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
-              } border rounded-3xl p-5 sm:p-6 md:p-8 space-y-5 sm:space-y-6 relative text-center`}
-            >
-              {/* Decorative top ambient glow */}
-              <div className={`absolute top-0 left-1/2 -translate-x-1/2 w-80 h-36 bg-gradient-to-b ${
-                settings.themeMode === "light" ? "from-[#C25E42]/15" : "from-[#8B5CF6]/15"
-              } to-transparent rounded-full blur-3xl pointer-events-none`} />
-
-              {/* Logo & Header */}
-              <div className="flex flex-col items-center gap-3.5 relative z-10">
-                <div className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl ${
-                  settings.themeMode === "light" 
-                    ? "bg-[#FAF8F5] border-[#EBE4DC] shadow-md" 
-                    : "bg-[#101322] border-[#8B5CF6]/35 shadow-[0_8px_30px_rgba(139,92,246,0.3)]"
-                } border p-1.5 flex items-center justify-center overflow-hidden shrink-0 transform hover:scale-105 transition-transform`}>
-                  <EngezBrandLogo themeMode={settings.themeMode} withContainer={false} className="w-full h-full object-contain" />
-                </div>
-                
-                <div className="space-y-1">
-                  <h2 className={`text-2xl font-black ${settings.themeMode === "light" ? "text-[#1A1614]" : "text-[#F8FAFC]"} font-sans tracking-tight`}>
-                    Engez Nafsak • <span className={settings.themeMode === "light" ? "text-[#C25E42]" : "text-[#8B5CF6]"}>إنجز نفسك</span>
-                  </h2>
-                  <p className={`text-xs ${settings.themeMode === "light" ? "text-[#82776E]" : "text-slate-400"} font-sans font-medium`}>
-                    Your Dedicated Exam Planner & Academic Suite
-                  </p>
-                </div>
-              </div>
-
-              {/* Error Notice */}
-              {(authError || authFormError) && !unauthorizedDomain && (
-                <motion.div 
-                  initial={{ opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="p-3.5 bg-[#FFF1EC] border border-[#E8D7C9] rounded-2xl text-left flex items-start gap-3 shadow-2xs"
-                >
-                  <AlertTriangle className="text-[#B85C5C] shrink-0 mt-0.5" size={16} />
-                  <div className="space-y-0.5">
-                    <h4 className="text-xs font-bold text-[#B85C5C] font-mono uppercase tracking-wider">
-                      Sign-In Notice
-                    </h4>
-                    <p className="text-[11px] text-[#1D1D1B] leading-relaxed font-sans">
-                      {authError || authFormError}
-                    </p>
-                  </div>
-                </motion.div>
-              )}
-
-              {/* CUSTOM DNS AUTHORIZATION REQUIRED BANNER */}
-              {unauthorizedDomain && (
-                <motion.div
-                  initial={{ opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className={`p-4 ${
-                    settings.themeMode === "light"
-                      ? "bg-orange-50 border-orange-200"
-                      : "bg-purple-950/25 border-purple-500/25"
-                  } border rounded-2xl text-left space-y-3.5 shadow-xs`}
-                >
-                  <div className="flex items-start gap-2.5">
-                    <Globe className={`${settings.themeMode === "light" ? "text-[#C25E42]" : "text-[#8B5CF6]"} shrink-0 mt-0.5`} size={16} />
-                    <div className="space-y-1">
-                      <h4 className={`text-xs font-bold font-mono ${settings.themeMode === "light" ? "text-[#C25E42]" : "text-[#8B5CF6]"} uppercase tracking-wider`}>
-                        Custom DNS Domain Authorization Required
-                      </h4>
-                      <p className={`text-xs ${settings.themeMode === "light" ? "text-[#1D1D1B]" : "text-slate-200"} leading-relaxed font-sans`}>
-                        Google OAuth requires your custom DNS domain to be whitelisted in your Firebase Console.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* 1-CLICK FAST PASS FOR HAMZA MOUSA */}
-                  <div className="p-3 bg-[#FAF9F5] dark:bg-black/40 border border-[#E8D7C9] dark:border-white/10 rounded-xl space-y-2">
-                    <span className={`text-[10px] uppercase font-mono tracking-wider ${settings.themeMode === "light" ? "text-[#C25E42]" : "text-[#8B5CF6]"} block font-bold`}>
-                      Instant Access (Bypass Domain Restriction)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleInstantHamzaLogin}
-                      className={`w-full py-2.5 px-3 ${settings.themeMode === "light" ? "bg-[#C25E42] hover:bg-[#B25136]" : "bg-[#8B5CF6] hover:bg-[#7C3AED]"} text-white font-sans font-bold text-xs rounded-xl transition flex items-center justify-center gap-2 cursor-pointer shadow-xs active:scale-[0.99]`}
-                    >
-                      <Zap size={14} className={settings.themeMode === "light" ? "text-orange-200 fill-orange-200 shrink-0" : "text-purple-200 fill-purple-200 shrink-0"} />
-                      <span>Continue as Hamza Mousa (hamzamousa26072011@gmail.com)</span>
-                    </button>
-                    <p className="text-[10px] text-[#77736B] dark:text-slate-400 font-sans text-center">
-                      Enters your full workspace instantly with persistent local storage.
-                    </p>
-                  </div>
-
-                  <div className={`p-2.5 ${settings.themeMode === "light" ? "bg-white border-[#E8D7C9]" : "bg-black/40 border-white/10"} border rounded-xl flex items-center justify-between gap-2`}>
-                    <div className="truncate">
-                      <span className="text-[10px] uppercase font-mono tracking-wider text-[#77736B] block">Your Custom Domain</span>
-                      <span className="font-mono text-xs font-bold text-[#1D1D1B] dark:text-white truncate">{unauthorizedDomain}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(unauthorizedDomain);
-                        setIsDomainCopied(true);
-                        setTimeout(() => setIsDomainCopied(false), 2000);
-                      }}
-                      className={`px-3 py-1.5 ${
-                        isDomainCopied 
-                          ? "bg-[#EAF3EC] text-[#66856D] border-[#D1E6D6]" 
-                          : "bg-[#FAF9F5] hover:bg-[#F0EEE8] text-[#1D1D1B] border-[#E8D7C9]"
-                      } border rounded-lg text-xs font-mono font-bold transition flex items-center gap-1.5 cursor-pointer shrink-0`}
-                    >
-                      {isDomainCopied ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{isDomainCopied ? "Copied!" : "Copy Domain"}</span>
-                    </button>
-                  </div>
-
-                  <div className="text-[11px] space-y-1.5 text-[#77736B] font-sans">
-                    <p>
-                      1. Open <a href="https://console.firebase.google.com/project/engez-nafsak/authentication/settings" target="_blank" rel="noopener noreferrer" className={`font-bold underline ${settings.themeMode === "light" ? "text-[#C25E42]" : "text-[#8B5CF6]"}`}>Engez Nafsak Firebase Settings ↗</a> (Make sure the top-left says <strong>engez nafsak</strong>, not <em>abiding-ratio-g224x</em>).
-                    </p>
-                    <p>2. Scroll down to <strong>Authorized domains</strong> and click <strong>Add Domain</strong>.</p>
-                    <p>3. Paste <code className="font-mono text-[10px] bg-black/5 dark:bg-white/10 px-1 py-0.5 rounded text-[#1D1D1B] dark:text-white font-bold">{unauthorizedDomain}</code>, and save.</p>
-                    <p>4. Once saved, click <strong>Continue with Google</strong> again.</p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#E8D7C9] dark:border-white/10">
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setShowDnsModal(true)}
-                        className={`text-[11px] font-mono font-bold ${settings.themeMode === "light" ? "text-[#C25E42]" : "text-[#8B5CF6]"} hover:underline flex items-center gap-1 cursor-pointer`}
-                      >
-                        <Globe size={12} />
-                        <span>DNS & Domain Hub</span>
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUnauthorizedDomain(null);
-                        setAuthError(null);
-                        setAuthMethod("email_login");
-                      }}
-                      className="text-[11px] font-sans font-semibold text-[#1D1D1B] dark:text-slate-300 hover:underline cursor-pointer"
-                    >
-                      Or Use Email Sign-In
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-
-              {/* AUTH OPTIONS */}
-              <div className="space-y-3.5 relative z-10">
-
-                {/* 1. SECURE GOOGLE SIGN-IN BUTTON */}
-                <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  disabled={isGoogleLoading || isAuthSubmitLoading}
-                  className={`w-full py-3 px-4 ${
-                    settings.themeMode === "light"
-                      ? "bg-[#FFFFFF] hover:bg-[#FAF9F5] text-[#1D1D1B] border-[#E8D7C9] shadow-xs"
-                      : "bg-[#2D2824] hover:bg-[#36302B] text-[#F6F3EE] border-[#3D3833] shadow-md"
-                  } disabled:opacity-60 disabled:cursor-not-allowed font-sans font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center justify-center gap-3 border active:scale-[0.99]`}
-                >
-                  {isGoogleLoading ? (
-                    <>
-                      <Loader2 className={`animate-spin ${settings.themeMode === "light" ? "text-[#C25E42]" : "text-[#8B5CF6]"}`} size={16} />
-                      <span className="font-sans normal-case text-xs font-semibold">Connecting securely with Google...</span>
-                    </>
-                  ) : (
-                    <>
-                      {/* Official Google Brand Vector Icon */}
-                      <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                      </svg>
-                      <span className="font-sans normal-case text-xs font-semibold">Continue with Google</span>
-                    </>
-                  )}
-                </button>
-
-                {/* DIVIDER */}
-                <div className="flex items-center gap-3">
-                  <div className={`h-px ${settings.themeMode === "light" ? "bg-[#E8D7C9]" : "bg-white/10"} flex-1`} />
-                  <span className={`text-[10px] font-sans uppercase tracking-widest ${settings.themeMode === "light" ? "text-[#77736B]" : "text-slate-400"} font-medium`}>
-                    or with email
-                  </span>
-                  <div className={`h-px ${settings.themeMode === "light" ? "bg-[#E8D7C9]" : "bg-white/10"} flex-1`} />
-                </div>
-
-                {/* EMAIL AUTH PORTAL (Interactive Tabbed Card) */}
-                <div className={`${
-                  settings.themeMode === "light"
-                    ? "bg-[#FAF8F5] border-[#E8D7C9]"
-                    : "bg-[#120E22] border-white/10 text-white"
-                } border rounded-2xl p-4 text-left space-y-4`}>
-                  
-                  {/* Mode Selector Tabs: Log In vs Sign Up */}
-                  <div className={`grid grid-cols-2 p-1 ${
-                    settings.themeMode === "light" ? "bg-[#F0EEE8] border-[#E8D7C9]" : "bg-[#0A0714] border-white/10"
-                  } rounded-xl border`}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthFormError(null);
-                        setAuthMethod("email_login");
-                      }}
-                      className={`py-2 text-xs font-sans font-bold uppercase tracking-wider rounded-lg transition cursor-pointer text-center ${
-                        authMethod === "email_login" || authMethod === "options"
-                          ? settings.themeMode === "light"
-                            ? "bg-[#C25E42] text-white shadow-md shadow-[#C25E42]/30"
-                            : "bg-[#8B5CF6] text-white shadow-md shadow-[#8B5CF6]/30"
-                          : settings.themeMode === "light"
-                          ? "text-[#77736B] hover:text-[#1D1D1B]"
-                          : "text-slate-400 hover:text-white"
-                      }`}
-                    >
-                      Log In
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthFormError(null);
-                        setAuthMethod("email_signup");
-                      }}
-                      className={`py-2 text-xs font-sans font-bold uppercase tracking-wider rounded-lg transition cursor-pointer text-center ${
-                        authMethod === "email_signup"
-                          ? settings.themeMode === "light"
-                            ? "bg-[#C25E42] text-white shadow-md shadow-[#C25E42]/30"
-                            : "bg-[#8B5CF6] text-white shadow-md shadow-[#8B5CF6]/30"
-                          : settings.themeMode === "light"
-                          ? "text-[#77736B] hover:text-[#1D1D1B]"
-                          : "text-slate-400 hover:text-white"
-                      }`}
-                    >
-                      Create Account
-                    </button>
-                  </div>
-
-                  {/* FORM FIELDS */}
-                  <form
-                    onSubmit={authMethod === "email_signup" ? handleEmailSignUp : handleEmailSignIn}
-                    className="space-y-3"
-                  >
-                    {authMethod === "email_signup" && (
-                      <div className="space-y-1">
-                        <label className={`text-[10px] font-sans font-bold uppercase ${settings.themeMode === "light" ? "text-[#77736B]" : "text-slate-400"} tracking-wider`}>
-                          Full Name
-                        </label>
-                        <div className="relative">
-                          <input
-                            type="text"
-                            required
-                            value={displayName}
-                            onChange={(e) => setDisplayName(e.target.value)}
-                            placeholder="Student Name"
-                            className={`w-full px-3.5 py-2.5 ${
-                              settings.themeMode === "light"
-                                ? "bg-[#FFFFFF] border-[#E8D7C9] text-[#1D1D1B] focus:border-[#C25E42] placeholder:text-[#9B9890]"
-                                : "bg-[#0b0f1d] border-white/10 focus:border-[#8B5CF6] text-white placeholder:text-slate-500"
-                            } border rounded-xl text-xs focus:outline-none transition font-sans`}
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="space-y-1">
-                      <label className={`text-[10px] font-sans font-bold uppercase ${settings.themeMode === "light" ? "text-[#77736B]" : "text-slate-400"} tracking-wider`}>
-                        Email Address
-                      </label>
-                      <div className="relative">
-                        <input
-                          type="email"
-                          required
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="student@example.com"
-                          className={`w-full px-3.5 py-2.5 ${
-                            settings.themeMode === "light"
-                              ? "bg-[#FFFFFF] border-[#E8D7C9] text-[#1D1D1B] focus:border-[#C25E42] placeholder:text-[#9B9890]"
-                              : "bg-[#0b0f1d] border-white/10 focus:border-[#8B5CF6] text-white placeholder:text-slate-500"
-                          } border rounded-xl text-xs focus:outline-none transition font-sans`}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className={`text-[10px] font-sans font-bold uppercase ${settings.themeMode === "light" ? "text-[#77736B]" : "text-slate-400"} tracking-wider flex justify-between items-center`}>
-                        <span>Password</span>
-                        {authMethod === "email_signup" && <span className="text-[9px] text-[#9B9890]">Min. 6 chars</span>}
-                      </label>
-                      <div className="relative">
-                        <input
-                          type={showPassword ? "text" : "password"}
-                          required
-                          minLength={authMethod === "email_signup" ? 6 : undefined}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder="Enter password"
-                          className={`w-full px-3.5 py-2.5 pr-10 ${
-                            settings.themeMode === "light"
-                              ? "bg-[#FFFFFF] border-[#E8D7C9] text-[#1D1D1B] focus:border-[#C25E42] placeholder:text-[#9B9890]"
-                              : "bg-[#0b0f1d] border-white/10 focus:border-[#8B5CF6] text-white placeholder:text-slate-500"
-                          } border rounded-xl text-xs focus:outline-none transition font-sans`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className={`absolute right-3 top-1/2 -translate-y-1/2 ${settings.themeMode === "light" ? "text-[#77736B] hover:text-[#1D1D1B]" : "text-slate-400 hover:text-white"} transition cursor-pointer p-0.5 bg-transparent border-0`}
-                          title={showPassword ? "Hide password" : "Show password"}
-                        >
-                          {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                        </button>
-                      </div>
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={isAuthSubmitLoading}
-                      className={`w-full py-3 ${
-                        settings.themeMode === "light"
-                          ? "bg-[#C25E42] hover:bg-[#B25136] shadow-[#C25E42]/30"
-                          : "bg-[#8B5CF6] hover:bg-[#7C3AED] shadow-[#8B5CF6]/30"
-                      } shadow-lg disabled:opacity-50 disabled:cursor-not-allowed text-white font-sans font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 mt-4 active:scale-[0.99]`}
-                    >
-                      {isAuthSubmitLoading ? (
-                        <>
-                          <Loader2 className="animate-spin text-white" size={14} />
-                          <span>Processing...</span>
-                        </>
-                      ) : (
-                        <>
-                          <LogIn size={14} />
-                          <span>{authMethod === "email_signup" ? "Create Account & Sync" : "Sign In with Email"}</span>
-                        </>
-                      )}
-                    </button>
-                  </form>
-                </div>
-
-                {/* GUEST EXPLORE OPTION */}
-                <button
-                  type="button"
-                  onClick={handleGuestAccess}
-                  className={`w-full py-2.5 px-4 text-xs font-sans font-medium transition rounded-xl cursor-pointer flex items-center justify-center gap-2 ${
-                    settings.themeMode === "light"
-                      ? "text-[#77736B] hover:text-[#1D1D1B] hover:bg-[#F0EEE8]"
-                      : "text-slate-400 hover:text-white hover:bg-white/5"
-                  }`}
-                >
-                  <span>Continue as Guest / Explore Workspace</span>
-                  <span className="text-[10px] font-mono opacity-70">→</span>
-                </button>
-              </div>
-
-              {/* Balanced Footer Inspiration */}
-              <div className={`pt-2 text-center text-[10px] ${settings.themeMode === "light" ? "text-[#77736B] border-[#E8D7C9]" : "text-slate-500 border-white/5"} font-sans border-t flex items-center justify-center gap-1.5`}>
-                <ShieldCheck size={13} className={settings.themeMode === "light" ? "text-[#C25E42]" : "text-[#8B5CF6]"} />
-                <span>Protected with Google OAuth 2.0 & Firebase Cloud Security</span>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ZERO-TRUST CYBERSECURITY LOCKDOWN & THREAT QUARANTINE MODAL */}
-      <SecurityLockdownModal
-        isOpen={securityLockdown.isOpen}
-        incidentId={securityLockdown.incidentId}
-        threatReason={securityLockdown.reason}
-        onUnlocked={() => setSecurityLockdown((prev) => ({ ...prev, isOpen: false }))}
-      />
-
-      {/* MOBILE NATIVE BOTTOM NAVIGATION DOCK */}
-      {!isFocusFullscreen && (
-        <MobileBottomNav
+        <a href="#main" className="skip-link" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>
+        <TopNav
           currentTab={currentTab}
-          onTabChange={(tab) => {
-            setCurrentTab(tab);
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
-          pendingTasksCount={tasks.filter(t => !t.completed).length}
-          pendingRequestsCount={friendRequests.filter(r => r.status === "pending").length}
-          focusModeActive={focusModeActive}
-          focusTimeRemaining={formatFocusTime()}
+          onTabChange={goTo}
           themeMode={settings.themeMode}
+          onToggleTheme={handleToggleTheme}
+          currentUser={currentUser}
+          isAuthLoading={isAuthLoading || isGoogleLoading}
+          isOffline={offlineMode}
+          onLogin={handleOpenAuthModal}
+          onLogout={handleLogout}
+          onOpenGuide={() => setIsGuideOpen(true)}
+          onOpenPrivacy={() => setIsPrivacyModalOpen(true)}
+          onOpenPalette={() => setIsPaletteOpen(true)}
+          focusActive={focusActive}
+          focusLabel={focusLabel}
+          streak={streak}
+          pendingRequestsCount={pendingRequestsCount}
         />
-      )}
 
-      {/* STUDENT DATA PRIVACY & COMPLIANCE MODAL */}
-      <PrivacyPolicyModal
-        isOpen={isPrivacyModalOpen}
-        onClose={() => setIsPrivacyModalOpen(false)}
-        themeMode={settings.themeMode}
-        currentUser={currentUser}
-      />
+        <main id="main" tabIndex={-1} className="mx-auto outline-none flex w-full max-w-[1280px] flex-1 flex-col px-4 pb-28 pt-6 sm:px-6 md:pb-12 md:pt-9">
+          <div className="flex-1">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={currentTab}
+                variants={pageVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                className="flex w-full flex-col"
+              >
+                <React.Suspense fallback={<TabLoading />}>{tabContent}</React.Suspense>
+              </motion.div>
+            </AnimatePresence>
+          </div>
 
-      {/* CUSTOM DNS & DOMAIN HUB MODAL (engeznafsak.com) */}
-      <DomainDnsModal
-        isOpen={showDnsModal}
-        onClose={() => setShowDnsModal(false)}
-        themeMode={settings.themeMode}
-      />
+          <footer className="mt-16 flex flex-col items-start justify-between gap-3 border-t border-line pt-6 text-xs text-ink-3 sm:flex-row sm:items-center">
+            <p>
+              Engez Nafsak <span className="font-arabic">إنجز نفسك</span>
+            </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span>Built for Cambridge, Edexcel and SAT students</span>
+              <button
+                type="button"
+                onClick={() => setIsPrivacyModalOpen(true)}
+                className="underline underline-offset-2 transition-colors duration-150 hover:text-ink-2"
+              >
+                Privacy policy
+              </button>
+            </div>
+          </footer>
+        </main>
 
-      {/* INTERACTIVE SMOOTH-ANIMATED USER GUIDE (Only for users who aren't signed in) */}
-      {!currentUser && (
+        <CommandPalette open={isPaletteOpen} onClose={() => setIsPaletteOpen(false)} commands={paletteCommands} />
+
+        <Celebration isVisible={celebrationVisible} onClose={() => setCelebrationVisible(false)} />
+
+        {!isAuthLoading && !currentUser && !dismissedOnboarding && !landingPassed && (
+          <Landing
+            onGuest={handleGuestAccess}
+            onSignIn={() => setLandingPassed(true)}
+            onPrivacy={() => setIsPrivacyModalOpen(true)}
+          />
+        )}
+
+        <AuthModal
+          isVisible={!isAuthLoading && (!currentUser ? !dismissedOnboarding && landingPassed : signInRequested && !!currentUser.isAnonymous)}
+          onClose={currentUser ? () => setSignInRequested(false) : undefined}
+          authMethod={authMethod}
+          setAuthMethod={setAuthMethod}
+          email={email}
+          setEmail={setEmail}
+          password={password}
+          setPassword={setPassword}
+          displayName={displayName}
+          setDisplayName={setDisplayName}
+          showPassword={showPassword}
+          setShowPassword={setShowPassword}
+          isAuthSubmitLoading={isAuthSubmitLoading}
+          isGoogleLoading={isGoogleLoading}
+          authError={authError}
+          authFormError={authFormError}
+          setAuthFormError={setAuthFormError}
+          unauthorizedDomain={unauthorizedDomain}
+          isDomainCopied={isDomainCopied}
+          setIsDomainCopied={setIsDomainCopied}
+          onGoogleLogin={handleGoogleLogin}
+          onEmailSignUp={handleEmailSignUp}
+          onEmailSignIn={handleEmailSignIn}
+          onGuest={handleGuestAccess}
+          onOwnerQuickLogin={handleInstantHamzaLogin}
+          onOpenDnsHub={() => setShowDnsModal(true)}
+          onUseEmailInstead={() => {
+            setUnauthorizedDomain(null);
+            setAuthError(null);
+            setAuthMethod("email_login");
+          }}
+        />
+
+        <SecurityLockdownModal
+          isOpen={securityLockdown.isOpen}
+          incidentId={securityLockdown.incidentId}
+          threatReason={securityLockdown.reason}
+          onUnlocked={() => setSecurityLockdown((prev) => ({ ...prev, isOpen: false }))}
+        />
+
+        {!isFocusFullscreen && (
+          <MobileBottomNav
+            currentTab={currentTab}
+            onTabChange={goTo}
+            pendingRequestsCount={pendingRequestsCount}
+            focusModeActive={focusActive}
+            focusTimeRemaining={focusLabel}
+            themeMode={settings.themeMode}
+            onToggleTheme={handleToggleTheme}
+            currentUser={currentUser}
+            onLogin={handleOpenAuthModal}
+            onLogout={handleLogout}
+            onOpenGuide={() => setIsGuideOpen(true)}
+            onOpenPrivacy={() => setIsPrivacyModalOpen(true)}
+          />
+        )}
+
+        <PrivacyPolicyModal
+          isOpen={isPrivacyModalOpen}
+          onClose={() => setIsPrivacyModalOpen(false)}
+          themeMode={settings.themeMode}
+          currentUser={currentUser}
+        />
+
+        <DomainDnsModal isOpen={showDnsModal} onClose={() => setShowDnsModal(false)} themeMode={settings.themeMode} />
+
         <UserGuideModal
           isOpen={isGuideOpen}
           onClose={handleCloseGuide}
           onSkip={handleSkipGuide}
           themeMode={settings.themeMode}
           onNavigateTab={(tab) => {
-            setCurrentTab(tab);
+            goTo(tab);
             handleCloseGuide();
           }}
         />
-      )}
-
-    </div>
+      </div>
+    </MotionConfig>
   );
 }

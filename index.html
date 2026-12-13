@@ -1,26 +1,50 @@
 <!doctype html>
-<html lang="en" class="theme-dark" data-theme="engez-dark">
+<html lang="en" class="theme-light" data-theme="engez-light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#090A10" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#020a10" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="format-detection" content="telephone=no" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="icon" type="image/svg+xml" href="/engez_brand_emblem_dark.svg?v=4" />
-    <link rel="apple-touch-icon" href="/engez_brand_emblem_dark.svg?v=4" />
-    <title>Engez Nafsak | Exam Planner & Academic Suite</title>
-    <meta name="description" content="Ultra-modern study companion and academic planner featuring AI difficulty estimation, document scholar, exam task matrix, resources, and gamified focus flows." />
+    <link rel="icon" type="image/svg+xml" href="/engez_brand_emblem_dark.svg?v=5" />
+    <link rel="apple-touch-icon" href="/engez_brand_emblem_dark.svg?v=5" />
+    <title>Engez Nafsak | Study planner and AI tutor</title>
+    <meta name="description" content="Plan your study days, count down to exams, build habits, focus with a timer, and get past papers marked step by step by an AI tutor." />
     <meta property="og:title" content="Engez Nafsak" />
-    <meta property="og:description" content="Ultra-modern study companion and academic planner featuring AI difficulty estimation, document scholar, exam task matrix, resources, and gamified focus flows." />
-    <meta property="og:image" content="/engez_brand_emblem_dark.svg" />
+    <meta property="og:description" content="Plan your study days, count down to exams, build habits, focus with a timer, and get past papers marked step by step by an AI tutor." />
+    <meta property="og:image" content="https://engeznafsak.com/engez_brand_emblem.png" />
     <meta property="og:url" content="https://engeznafsak.com" />
+    <script>
+      // Set the theme before first paint so the page never flashes the wrong one.
+      // Same rule as the app: a saved explicit choice wins, otherwise cream (light).
+      (function () {
+        try {
+          var mode = "light";
+          var explicit = localStorage.getItem("ENGEZ_THEME_USER_OVERRIDE");
+          var saved = localStorage.getItem("ENGEZ_SETTINGS_V3");
+          if (explicit && saved) {
+            var parsed = JSON.parse(saved);
+            if (parsed && (parsed.themeMode === "light" || parsed.themeMode === "dark")) mode = parsed.themeMode;
+          }
+          var root = document.documentElement;
+          root.classList.remove("theme-dark", "theme-light");
+          root.classList.add("theme-" + mode);
+          root.setAttribute("data-theme", "engez-" + mode);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", mode === "light" ? "#f5f1e8" : "#12110f");
+          var href = (mode === "light" ? "/engez_brand_emblem.svg" : "/engez_brand_emblem_dark.svg") + "?v=5";
+          var icon = document.querySelector("link[rel~='icon']");
+          var apple = document.querySelector("link[rel='apple-touch-icon']");
+          if (icon) icon.setAttribute("href", href);
+          if (apple) apple.setAttribute("href", href);
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

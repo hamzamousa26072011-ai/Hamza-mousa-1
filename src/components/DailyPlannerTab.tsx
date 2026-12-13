@@ -29,44 +29,63 @@ import {
   X
 } from "lucide-react";
 import { PlannerTask, PlannerChatMessage } from "../types";
+import PageHeader from "./ui/PageHeader";
+import { PenCheckbox } from "./ui/pen";
+import ConfirmDialog from "./ui/ConfirmDialog";
+import { readDuration } from "../lib/duration";
+
+const PLANNER_GREETING =
+  "Salam. Tell me what you need to study, by typing or with the mic, and I will turn it into a realistic plan with time blocks. You can also ask me to move things around.";
+
+/** One task per typed line. A duration written in the line ("45m") is used instead of the default. */
+function quickTasksFromText(
+  text: string,
+  defaults: { minutes: number; slot: PlannerTask["timeSlot"]; notes: string }
+): PlannerTask[] {
+  const stamp = Date.now();
+  return text
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 20)
+    .map((line, i) => {
+      const { title, minutes } = readDuration(line);
+      const clean = (title || line).replace(/^./, (c) => c.toUpperCase()).slice(0, 150);
+      return {
+        id: `task_${stamp}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+        title: clean,
+        priority: "medium",
+        estimatedMinutes: minutes ?? defaults.minutes,
+        timeSlot: defaults.slot,
+        completed: false,
+        notes: defaults.notes,
+        actionSteps: ["Focus without distractions", "Complete the main objectives"],
+        createdAt: new Date().toISOString()
+      } as PlannerTask;
+    });
+}
 
 interface DailyPlannerTabProps {
   themeMode?: "light" | "dark";
   onStartInTimer?: (minutes: number, taskTitle: string) => void;
   currentUser?: any;
+  /** The task list is owned by App (and saved there) so the overview and header can read it too. */
+  tasks: PlannerTask[];
+  setTasks: React.Dispatch<React.SetStateAction<PlannerTask[]>>;
 }
 
 export default function DailyPlannerTab({
   themeMode = "dark",
   onStartInTimer,
-  currentUser
+  currentUser,
+  tasks,
+  setTasks
 }: DailyPlannerTabProps) {
   const isLight = themeMode === "light";
 
-  // Persistent tasks state
-  const [tasks, setTasks] = useState<PlannerTask[]>(() => {
-    try {
-      const saved = localStorage.getItem("ENGEZ_DAILY_PLANNER_TASKS_V1");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.filter(
-            (t: PlannerTask) =>
-              t.id !== "default_task_1" &&
-              t.id !== "default_task_2" &&
-              !t.title?.toLowerCase().includes("cambridge math past paper 4") &&
-              !t.title?.toLowerCase().includes("biology chapter 5 cell division")
-          );
-        }
-      }
-    } catch {
-      // fallback
-    }
-    return [];
-  });
-
   // Task Input State
   const [taskInput, setTaskInput] = useState("");
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [isPlanningLoading, setIsPlanningLoading] = useState(false);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
@@ -89,7 +108,15 @@ export default function DailyPlannerTab({
   const [chatMessages, setChatMessages] = useState<PlannerChatMessage[]>(() => {
     try {
       const saved = localStorage.getItem("ENGEZ_DAILY_PLANNER_CHAT_V1");
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          // Chats saved by the old version open with a different greeting. Swap it for the current one.
+          return parsed.map((m: any, i: number) =>
+            i === 0 && m?.id === "init_gemini_1" && /Planner Gemini/.test(String(m.content)) ? { ...m, content: PLANNER_GREETING } : m
+          );
+        }
+      }
     } catch {
       // fallback
     }
@@ -97,7 +124,7 @@ export default function DailyPlannerTab({
       {
         id: "init_gemini_1",
         role: "assistant",
-        content: "Salam! I'm your Engez Daily Planner Gemini. You can speak your tasks into the mic, and I'll transcribe them, prioritize them, and schedule realistic time blocks. How can I help you conquer today?",
+        content: PLANNER_GREETING,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
       }
     ];
@@ -105,15 +132,6 @@ export default function DailyPlannerTab({
   const [chatInput, setChatInput] = useState("");
   const [isChatLoading, setIsChatLoading] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
-
-  // Save tasks to local storage
-  useEffect(() => {
-    try {
-      localStorage.setItem("ENGEZ_DAILY_PLANNER_TASKS_V1", JSON.stringify(tasks));
-    } catch (err) {
-      console.warn("Could not save daily planner tasks to localStorage:", err);
-    }
-  }, [tasks]);
 
   // Save chat to local storage
   useEffect(() => {
@@ -305,7 +323,7 @@ export default function DailyPlannerTab({
                 const current = prev.trim();
                 return current ? `${current}\n${data.transcript.trim()}` : data.transcript.trim();
               });
-              setVoiceFeedbackNotice("Transcribed with Gemini");
+              setVoiceFeedbackNotice("Voice note transcribed");
               setTimeout(() => setVoiceFeedbackNotice(null), 4000);
             } else {
               setErrorNotice("Could not clearly detect speech in the audio. Please try again or type directly.");
@@ -341,6 +359,18 @@ export default function DailyPlannerTab({
     setIsPlanningLoading(true);
     setErrorNotice(null);
 
+    // If the AI planner cannot help, the task still goes on the list as a single entry.
+    const addAsStandardTask = (notice: string) => {
+      setErrorNotice(notice);
+      const fallbackTasks = quickTasksFromText(taskInput, {
+        minutes: 45,
+        slot: "Afternoon",
+        notes: "Added without planning."
+      });
+      setTasks((prev) => [...prev, ...fallbackTasks]);
+      setTaskInput("");
+    };
+
     try {
       const response = await fetch("/api/ai/plan-tasks", {
         method: "POST",
@@ -367,30 +397,16 @@ export default function DailyPlannerTab({
           {
             id: `plan_msg_${Date.now()}`,
             role: "assistant",
-            content: `I've added ${data.tasks.length} prioritized tasks to your Daily Planner (total ~${totalMins} minutes). I scheduled your heavy subjects in the morning and prioritized high-impact topics. Click 'Start in Timer' whenever you're ready to lock in!`,
+            content: `Added ${data.tasks.length} ${data.tasks.length === 1 ? "task" : "tasks"} to your planner, about ${totalMins} minutes in total. Heavier subjects are scheduled for the morning. Press Start on any task to run it in the timer.`,
             timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
           }
         ]);
       } else {
-        setErrorNotice("Failed to parse tasks. Please try rephrasing your input.");
+        addAsStandardTask("The planner could not split that into steps, so it was added as a single task.");
       }
     } catch (err: any) {
       console.error("Plan generator error:", err);
-      setErrorNotice("Could not reach AI planner engine. Added task as standard entry.");
-      // Fallback add as manual task
-      const fallbackTask: PlannerTask = {
-        id: `task_${Date.now()}`,
-        title: taskInput.trim(),
-        priority: "medium",
-        estimatedMinutes: 45,
-        timeSlot: "Afternoon",
-        completed: false,
-        notes: "Manually added task.",
-        actionSteps: ["Start focused study session", "Review key notes", "Complete target questions"],
-        createdAt: new Date().toISOString()
-      };
-      setTasks((prev) => [...prev, fallbackTask]);
-      setTaskInput("");
+      addAsStandardTask("The AI planner could not be reached, so it was added as a single task.");
     } finally {
       setIsPlanningLoading(false);
     }
@@ -399,18 +415,13 @@ export default function DailyPlannerTab({
   // Add a single manual task
   const handleAddManual = () => {
     if (!taskInput.trim()) return;
-    const newTask: PlannerTask = {
-      id: `task_${Date.now()}`,
-      title: taskInput.trim(),
-      priority: "medium",
-      estimatedMinutes: 30,
-      timeSlot: "Morning",
-      completed: false,
-      notes: "Quick added daily task.",
-      actionSteps: ["Focus without distractions", "Complete main objectives"],
-      createdAt: new Date().toISOString()
-    };
-    setTasks((prev) => [...prev, newTask]);
+    const newTasks = quickTasksFromText(taskInput, {
+      minutes: 30,
+      slot: "Morning",
+      notes: "Added as typed."
+    });
+    if (newTasks.length === 0) return;
+    setTasks((prev) => [...prev, ...newTasks]);
     setTaskInput("");
   };
 
@@ -433,9 +444,7 @@ export default function DailyPlannerTab({
 
   // Reset all tasks
   const handleResetAll = () => {
-    if (window.confirm("Are you sure you want to clear all tasks for today?")) {
-      setTasks([]);
-    }
+    setConfirmClearOpen(true);
   };
 
   // Send message to Gemini Planner
@@ -469,7 +478,7 @@ export default function DailyPlannerTab({
         })
       });
 
-      if (!response.ok) throw new Error("Failed to chat with planner Gemini");
+      if (!response.ok) throw new Error("Planner chat failed");
 
       const data = await response.json();
       setChatMessages((prev) => [
@@ -477,7 +486,7 @@ export default function DailyPlannerTab({
         {
           id: `assistant_${Date.now()}`,
           role: "assistant",
-          content: data.reply || "I'm here to help you optimize your schedule!",
+          content: data.reply || "I can help you order your day. Tell me what is on your list.",
           timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
         }
       ]);
@@ -488,7 +497,7 @@ export default function DailyPlannerTab({
         {
           id: `assistant_${Date.now()}`,
           role: "assistant",
-          content: "I'm right here with you! To make strong progress today, let's tackle your highest-priority task first during a 45-minute focus session. What subject would you like to start on?",
+          content: "The coach could not be reached just now. Start with your highest-priority task in one 45-minute block, then check back. Which subject is first?",
           timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
         }
       ]);
@@ -520,104 +529,48 @@ export default function DailyPlannerTab({
   return (
     <div className="w-full flex-1 flex flex-col space-y-6 pb-12 animate-fadeIn">
       {/* Header Banner */}
-      <div className={`p-5 sm:p-6 rounded-3xl border transition-all ${
-        isLight
-          ? "bg-white border-[#EBE4DC] shadow-sm text-[#1A1614]"
-          : "bg-[#101322] border-white/10 shadow-[0_4px_24px_rgba(0,0,0,0.4)] text-white"
-      }`}>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <div className={`p-2 rounded-xl ${
-                isLight ? "bg-[#FFF2ED] text-[#C25E42]" : "bg-[#8B5CF6]/20 text-[#C084FC]"
-              }`}>
-                <CheckSquare size={22} />
-              </div>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-black font-sans tracking-tight flex items-center gap-2">
-                  <span>Daily Planner</span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full font-mono font-bold ${
-                    isLight ? "bg-[#FFF2ED] text-[#C25E42]" : "bg-[#8B5CF6]/20 text-[#C084FC]"
-                  }`}>
-                    مخطط اليوم
-                  </span>
-                </h1>
-                <p className={`text-xs ${isLight ? "text-[#736B63]" : "text-slate-400"} font-sans`}>
-                  Speak your tasks, let Gemini prioritize &amp; estimate durations, and conquer your schedule.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Metrics Bar */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <div className={`px-3 py-2 rounded-2xl border text-xs font-sans ${
-              isLight ? "bg-[#FAF8F5] border-[#EBE4DC]" : "bg-black/30 border-white/10"
-            }`}>
-              <span className={`text-[10px] uppercase font-mono block ${isLight ? "text-[#736B63]" : "text-slate-400"}`}>
-                Progress
-              </span>
-              <span className="font-bold font-mono">
-                {completedCount} / {tasks.length} Done ({progressPercent}%)
-              </span>
-            </div>
-
-            <div className={`px-3 py-2 rounded-2xl border text-xs font-sans ${
-              isLight ? "bg-[#FAF8F5] border-[#EBE4DC]" : "bg-black/30 border-white/10"
-            }`}>
-              <span className={`text-[10px] uppercase font-mono block ${isLight ? "text-[#736B63]" : "text-slate-400"}`}>
-                Study Time
-              </span>
-              <span className="font-bold font-mono">
-                {formatMins(remainingMinutes)} left of {formatMins(totalMinutes)}
-              </span>
-            </div>
-
-            {completedCount > 0 && (
-              <button
-                type="button"
-                onClick={handleClearCompleted}
-                className={`px-3 py-2 text-xs font-mono font-bold rounded-xl border transition cursor-pointer flex items-center gap-1.5 ${
-                  isLight
-                    ? "bg-[#FAF8F5] hover:bg-[#F5EFE9] text-[#736B63] hover:text-[#1A1614] border-[#EBE4DC]"
-                    : "bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border-white/10"
-                }`}
-                title="Remove completed items"
-              >
-                <Check size={13} />
-                <span>Clear Done</span>
-              </button>
-            )}
-
-            {tasks.length > 0 && (
-              <button
-                type="button"
-                onClick={handleResetAll}
-                className={`p-2 text-xs rounded-xl border transition cursor-pointer ${
-                  isLight
-                    ? "hover:bg-rose-50 text-rose-600 border-rose-200"
-                    : "hover:bg-rose-500/10 text-rose-400 border-rose-500/20"
-                }`}
-                title="Reset all tasks for today"
-              >
-                <Trash2 size={15} />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Progress Bar */}
+      <div>
+        <PageHeader
+          title="Planner"
+          description={
+            tasks.length === 0
+              ? "Type or speak what you need to study today and get it split into timed tasks."
+              : `${completedCount} of ${tasks.length} done  ·  ${formatMins(remainingMinutes)} left of ${formatMins(totalMinutes)}`
+          }
+          className="pb-4"
+          actions={
+            <>
+              {completedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearCompleted}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-[13px] font-medium text-ink-2 transition-colors duration-150 hover:bg-well hover:text-ink"
+                >
+                  <Check size={14} />
+                  Clear done
+                </button>
+              )}
+              {tasks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleResetAll}
+                  aria-label="Remove every task for today"
+                  title="Remove every task for today"
+                  className="grid size-9 place-items-center rounded-lg border border-line-strong text-ink-3 transition-colors duration-150 hover:bg-bad-soft hover:text-bad-text"
+                >
+                  <Trash2 size={15} />
+                </button>
+              )}
+            </>
+          }
+        />
         {tasks.length > 0 && (
-          <div className="mt-4 w-full bg-black/10 dark:bg-white/10 rounded-full h-1.5 overflow-hidden">
+          <div className="h-1 w-full overflow-hidden rounded-full bg-well" aria-hidden="true">
             <motion.div
-              initial={{ width: 0 }}
-              animate={{ width: `${progressPercent}%` }}
-              transition={{ duration: 0.5, ease: "easeOut" }}
-              className={`h-full ${
-                progressPercent === 100 
-                  ? "bg-emerald-500" 
-                  : isLight ? "bg-[#C25E42]" : "bg-[#8B5CF6]"
-              }`}
+              className="h-full origin-left rounded-full bg-accent"
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: progressPercent / 100 }}
+              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
             />
           </div>
         )}
@@ -630,23 +583,23 @@ export default function DailyPlannerTab({
         <div className="lg:col-span-7 space-y-6">
 
           {/* AI Task Input Card */}
-          <div className={`p-5 rounded-3xl border transition-all ${
+          <div className={`p-5 rounded-3xl border transition ${
             isLight
-              ? "bg-white border-[#EBE4DC] shadow-sm"
-              : "bg-[#101322] border-white/10 shadow-[0_4px_24px_rgba(0,0,0,0.4)]"
+              ? "bg-card border-line shadow-sm"
+              : "bg-card border-ink/10 shadow-md"
           }`}>
             <div className="flex items-center justify-between mb-3">
               <label className={`text-xs font-mono font-bold uppercase tracking-wider ${
-                isLight ? "text-[#736B63]" : "text-slate-400"
+                isLight ? "text-ink-3" : "text-ink-3"
               } flex items-center gap-1.5`}>
-                <Sparkles size={14} className={isLight ? "text-[#C25E42]" : "text-[#C084FC]"} />
-                <span>Add Tasks with Voice or Text</span>
+                <Sparkles size={14} className={isLight ? "text-accent-text" : "text-accent-text"} />
+                <span>Add tasks by typing or speaking</span>
               </label>
 
               {/* Live Mic Indicator */}
               {isRecording && (
-                <div className="flex items-center gap-2 text-xs font-mono font-bold text-rose-500 animate-pulse">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                <div className="flex items-center gap-2 text-xs font-mono font-bold text-bad-text animate-pulse">
+                  <span className="w-2.5 h-2.5 rounded-full bg-bad" />
                   <span>Recording {recordingSeconds}s</span>
                 </div>
               )}
@@ -655,14 +608,15 @@ export default function DailyPlannerTab({
             {/* Textarea Input */}
             <div className="relative">
               <textarea
+                id="planner-task-input"
                 value={taskInput}
                 onChange={(e) => setTaskInput(e.target.value)}
-                placeholder="Speak or type your tasks here...&#10;e.g. 'Solve Physics paper 4, review Math chapter 3, 20 mins English vocab'"
+                placeholder="Type or speak your tasks&#10;For example: Physics paper 4, Math chapter 3 review, 20 minutes of English vocab"
                 rows={3}
                 className={`w-full p-3.5 pr-12 rounded-2xl border text-sm font-sans focus:outline-none transition resize-none ${
                   isLight
-                    ? "bg-[#FAF8F5] border-[#EBE4DC] text-[#1A1614] focus:border-[#C25E42] placeholder:text-[#9B9890]"
-                    : "bg-[#0C0E18] border-white/10 text-white focus:border-[#8B5CF6] placeholder:text-slate-500"
+                    ? "bg-well border-line text-ink focus:border-accent placeholder:text-ink-3"
+                    : "bg-well border-line text-ink focus:border-accent/50 placeholder:text-ink-3"
                 }`}
               />
 
@@ -675,10 +629,10 @@ export default function DailyPlannerTab({
                     disabled={isTranscribing || isPlanningLoading}
                     className={`p-2 rounded-xl transition cursor-pointer flex items-center justify-center ${
                       isLight
-                        ? "bg-[#FFF2ED] hover:bg-[#FFE6DC] text-[#C25E42] border border-[#F2D5CA]"
-                        : "bg-[#8B5CF6]/20 hover:bg-[#8B5CF6]/30 text-[#C084FC] border border-[#8B5CF6]/30"
+                        ? "bg-accent-soft hover:bg-accent-soft text-accent-text border border-accent/30"
+                        : "bg-accent/20 hover:bg-accent-hover/30 text-accent-text border border-accent/30"
                     } disabled:opacity-50`}
-                    title="Speak tasks into mic (AI Audio Transcription)"
+                    title="Speak your tasks"
                   >
                     <Mic size={16} />
                   </button>
@@ -686,8 +640,8 @@ export default function DailyPlannerTab({
                   <button
                     type="button"
                     onClick={stopRecording}
-                    className="p-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white shadow-md animate-pulse transition cursor-pointer flex items-center justify-center"
-                    title="Stop recording and transcribe with Gemini"
+                    className="p-2 rounded-xl bg-bad hover:bg-bad text-white shadow-md animate-pulse transition cursor-pointer flex items-center justify-center"
+                    title="Stop recording and transcribe"
                   >
                     <MicOff size={16} />
                   </button>
@@ -697,11 +651,11 @@ export default function DailyPlannerTab({
 
             {/* Live Listening Banner */}
             {isRecording && (
-              <div className="mt-2.5 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 flex items-center justify-between gap-3 text-rose-500">
+              <div className="mt-2.5 p-3 rounded-2xl bg-bad/10 border border-bad/25 flex items-center justify-between gap-3 text-bad-text">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="relative flex h-2.5 w-2.5 shrink-0">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500"></span>
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-bad opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-bad"></span>
                   </span>
                   <span className="text-xs font-sans font-bold truncate">
                     Listening live... speak your tasks now ({recordingSeconds}s)
@@ -710,7 +664,7 @@ export default function DailyPlannerTab({
                 <button
                   type="button"
                   onClick={stopRecording}
-                  className="px-3 py-1 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-mono font-bold cursor-pointer transition shadow-xs flex items-center gap-1.5 shrink-0"
+                  className="px-3 py-1 rounded-xl bg-bad hover:bg-bad text-white text-xs font-mono font-bold cursor-pointer transition shadow-xs flex items-center gap-1.5 shrink-0"
                 >
                   <Check size={12} strokeWidth={3} />
                   <span>Done</span>
@@ -720,7 +674,7 @@ export default function DailyPlannerTab({
 
             {/* Voice Feedback Success Notice */}
             {voiceFeedbackNotice && (
-              <div className="mt-2.5 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-sans flex items-center justify-between gap-2">
+              <div className="mt-2.5 p-2.5 rounded-xl bg-ok/10 border border-ok/20 text-ok-text dark:text-ok-text text-xs font-sans flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 size={14} className="shrink-0" />
                   <span className="font-medium">{voiceFeedbackNotice}</span>
@@ -728,7 +682,7 @@ export default function DailyPlannerTab({
                 <button
                   type="button"
                   onClick={() => setVoiceFeedbackNotice(null)}
-                  className="p-1 rounded hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 cursor-pointer"
+                  className="p-1 rounded hover:bg-ok/20 text-ok-text dark:text-ok-text cursor-pointer"
                 >
                   <X size={12} />
                 </button>
@@ -737,7 +691,7 @@ export default function DailyPlannerTab({
 
             {/* Error / Status notices */}
             {errorNotice && (
-              <div className="mt-2.5 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-sans flex items-start justify-between gap-2">
+              <div className="mt-2.5 p-3 rounded-xl bg-bad/10 border border-bad/20 text-bad-text text-xs font-sans flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2">
                   <AlertCircle size={15} className="shrink-0 mt-0.5" />
                   <span>{errorNotice}</span>
@@ -747,7 +701,7 @@ export default function DailyPlannerTab({
                     <button
                       type="button"
                       onClick={startRecording}
-                      className="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-600 text-white text-[10px] font-bold uppercase tracking-wider cursor-pointer transition shadow-xs flex items-center gap-1"
+                      className="px-2.5 py-1 rounded-lg bg-bad hover:bg-bad text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition shadow-xs flex items-center gap-1"
                     >
                       <Mic size={11} />
                       <span>Allow Mic</span>
@@ -756,7 +710,7 @@ export default function DailyPlannerTab({
                     <button
                       type="button"
                       onClick={startRecording}
-                      className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 text-[10px] font-bold uppercase tracking-wider cursor-pointer transition flex items-center gap-1"
+                      className="px-2.5 py-1 rounded-lg bg-bad/15 hover:bg-bad/25 text-bad-text text-xs font-bold uppercase tracking-wider cursor-pointer transition flex items-center gap-1"
                     >
                       <Mic size={11} />
                       <span>Try Again</span>
@@ -768,7 +722,7 @@ export default function DailyPlannerTab({
                       setErrorNotice(null);
                       setIsMicPermissionDenied(false);
                     }}
-                    className="p-1 rounded-md hover:bg-rose-500/20 text-rose-500 cursor-pointer"
+                    className="p-1 rounded-md hover:bg-bad/20 text-bad-text cursor-pointer"
                     title="Dismiss"
                   >
                     <X size={13} />
@@ -779,22 +733,22 @@ export default function DailyPlannerTab({
 
             {isTranscribing && (
               <div className={`mt-2.5 p-2.5 rounded-xl border text-xs font-mono flex items-center gap-2 ${
-                isLight ? "bg-[#FFF2ED] border-[#F2D5CA] text-[#C25E42]" : "bg-[#8B5CF6]/15 border-[#8B5CF6]/30 text-[#C084FC]"
+                isLight ? "bg-accent-soft border-accent/30 text-accent-text" : "bg-accent/15 border-accent/30 text-accent-text"
               }`}>
                 <Loader2 size={14} className="animate-spin shrink-0" />
-                <span>Transcribing audio with Gemini...</span>
+                <span>Transcribing your voice note</span>
               </div>
             )}
 
             {/* Action Bar */}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-black/5 dark:border-white/5">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-black/5 dark:border-ink/5">
               {/* Preset Quick Chips */}
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
-                  "Math Revision 45m",
-                  "Physics Past Paper 60m",
-                  "Biology Flashcards 25m",
-                  "Chemistry Quiz 30m"
+                  "Math revision 45m",
+                  "Physics past paper 60m",
+                  "Biology flashcards 25m",
+                  "Chemistry quiz 30m"
                 ].map((chip) => (
                   <button
                     key={chip}
@@ -802,10 +756,10 @@ export default function DailyPlannerTab({
                     onClick={() => {
                       setTaskInput((prev) => (prev.trim() ? `${prev.trim()}\n${chip}` : chip));
                     }}
-                    className={`text-[11px] font-sans px-2.5 py-1 rounded-lg border transition cursor-pointer ${
+                    className={`text-xs font-sans px-2.5 py-1 rounded-lg border transition cursor-pointer ${
                       isLight
-                        ? "bg-[#FAF8F5] hover:bg-[#F5EFE9] text-[#736B63] hover:text-[#1A1614] border-[#EBE4DC]"
-                        : "bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white border-white/10"
+                        ? "bg-well hover:bg-raised text-ink-3 hover:text-ink border-line"
+                        : "bg-ink/5 hover:bg-ink/10 text-ink-3 hover:text-ink border-ink/10"
                     }`}
                   >
                     + {chip}
@@ -821,33 +775,33 @@ export default function DailyPlannerTab({
                   disabled={!taskInput.trim() || isPlanningLoading}
                   className={`px-3 py-2 rounded-xl text-xs font-sans font-semibold border transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                     isLight
-                      ? "bg-[#FAF8F5] hover:bg-[#F5EFE9] text-[#1A1614] border-[#EBE4DC]"
-                      : "bg-white/5 hover:bg-white/10 text-white border-white/10"
+                      ? "bg-well hover:bg-raised text-ink border-line"
+                      : "bg-ink/5 hover:bg-ink/10 text-ink border-ink/10"
                   }`}
                 >
                   <Plus size={14} className="inline mr-1" />
-                  Quick Add
+                  Add as typed
                 </button>
 
                 <button
                   type="button"
                   onClick={handleGeneratePlan}
                   disabled={!taskInput.trim() || isPlanningLoading}
-                  className={`px-4 py-2 rounded-xl text-xs font-sans font-bold text-white transition shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 ${
+                  className={`px-4 py-2 rounded-xl text-xs font-sans font-bold text-ink transition shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 ${
                     isLight
-                      ? "bg-[#C25E42] hover:bg-[#B25136] shadow-[#C25E42]/20"
-                      : "bg-[#8B5CF6] hover:bg-[#7C3AED] shadow-[#8B5CF6]/30"
+                      ? "bg-accent hover:bg-accent-hover shadow-sm/20"
+                      : "bg-accent hover:bg-accent-hover shadow-sm/30"
                   }`}
                 >
                   {isPlanningLoading ? (
                     <>
                       <Loader2 size={14} className="animate-spin" />
-                      <span>Planning with AI...</span>
+                      <span>Planning</span>
                     </>
                   ) : (
                     <>
                       <Sparkles size={14} />
-                      <span>AI Prioritize &amp; Schedule</span>
+                      <span>Prioritize and schedule</span>
                     </>
                   )}
                 </button>
@@ -856,12 +810,12 @@ export default function DailyPlannerTab({
           </div>
 
           {/* Time Slot Filter Tabs */}
-          <div className="flex items-center justify-between gap-2">
-            <div className={`p-1 rounded-2xl border flex items-center gap-1 ${
-              isLight ? "bg-white border-[#EBE4DC]" : "bg-[#101322] border-white/10"
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <div className={`p-1 rounded-2xl border flex max-w-full items-center gap-1 overflow-x-auto ${
+              isLight ? "bg-card border-line" : "bg-card border-ink/10"
             }`}>
               {[
-                { id: "all", label: "All Tasks", icon: ListFilter },
+                { id: "all", label: "All", icon: ListFilter },
                 { id: "Morning", label: "Morning", icon: Sun },
                 { id: "Afternoon", label: "Afternoon", icon: Sunset },
                 { id: "Evening", label: "Evening", icon: Moon }
@@ -873,24 +827,24 @@ export default function DailyPlannerTab({
                     key={tab.id}
                     type="button"
                     onClick={() => setFilterSlot(tab.id as any)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-sans font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-sans font-bold transition flex shrink-0 items-center gap-1.5 cursor-pointer ${
                       active
                         ? isLight
-                          ? "bg-[#C25E42] text-white shadow-xs"
-                          : "bg-[#8B5CF6] text-white shadow-xs"
+                          ? "bg-accent text-on-accent shadow-xs"
+                          : "bg-accent text-on-accent shadow-xs"
                         : isLight
-                        ? "text-[#736B63] hover:text-[#1A1614]"
-                        : "text-slate-400 hover:text-white"
+                        ? "text-ink-3 hover:text-ink"
+                        : "text-ink-3 hover:text-ink"
                     }`}
                   >
-                    <Icon size={13} />
+                    <Icon size={13} className="hidden sm:block" />
                     <span>{tab.label}</span>
                   </button>
                 );
               })}
             </div>
 
-            <span className={`text-xs font-mono ${isLight ? "text-[#736B63]" : "text-slate-400"}`}>
+            <span className={`text-xs font-mono ${isLight ? "text-ink-3" : "text-ink-3"}`}>
               {displayedTasks.length} {displayedTasks.length === 1 ? "task" : "tasks"}
             </span>
           </div>
@@ -900,14 +854,14 @@ export default function DailyPlannerTab({
             <AnimatePresence>
               {displayedTasks.length === 0 ? (
                 <div className={`p-8 rounded-3xl border text-center space-y-2 ${
-                  isLight ? "bg-white border-[#EBE4DC] text-[#736B63]" : "bg-[#101322] border-white/10 text-slate-400"
+                  isLight ? "bg-card border-line text-ink-3" : "bg-card border-ink/10 text-ink-3"
                 }`}>
-                  <CheckCircle2 size={32} className={`mx-auto ${isLight ? "text-[#C25E42]" : "text-[#8B5CF6]"}`} />
-                  <h3 className={`text-sm font-bold ${isLight ? "text-[#1A1614]" : "text-white"}`}>
+                  <CheckCircle2 size={32} className={`mx-auto ${isLight ? "text-accent-text" : "text-accent-text"}`} />
+                  <h3 className={`text-sm font-bold ${isLight ? "text-ink" : "text-ink"}`}>
                     No tasks in this section
                   </h3>
                   <p className="text-xs max-w-sm mx-auto font-sans">
-                    Use the microphone or input field above to list what you'd like to accomplish today!
+                    Type or speak what you want to get done today.
                   </p>
                 </div>
               ) : (
@@ -915,14 +869,14 @@ export default function DailyPlannerTab({
                   const isExpanded = expandedTaskId === task.id;
                   const priorityColors = {
                     high: isLight 
-                      ? "bg-rose-100 text-rose-700 border-rose-200" 
-                      : "bg-rose-500/15 text-rose-300 border-rose-500/30",
+                      ? "bg-bad-soft text-bad-text border-bad/30" 
+                      : "bg-bad/15 text-bad-text border-bad/30",
                     medium: isLight 
-                      ? "bg-amber-100 text-amber-800 border-amber-200" 
-                      : "bg-amber-500/15 text-amber-300 border-amber-500/30",
+                      ? "bg-warn-soft text-warn-text border-warn/30" 
+                      : "bg-warn/15 text-warn-text border-warn/30",
                     low: isLight 
-                      ? "bg-emerald-100 text-emerald-800 border-emerald-200" 
-                      : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                      ? "bg-ok-soft text-ok-text border-ok/30" 
+                      : "bg-ok/15 text-ok-text border-ok/30"
                   };
 
                   const slotIcons = {
@@ -940,41 +894,31 @@ export default function DailyPlannerTab({
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, scale: 0.95 }}
                       transition={{ duration: 0.2 }}
-                      className={`p-4 rounded-2xl border transition-all ${
+                      className={`p-4 rounded-2xl border transition ${
                         task.completed
                           ? isLight
-                            ? "bg-[#FAF8F5]/80 border-[#EBE4DC] opacity-70"
-                            : "bg-[#0C0E18]/80 border-white/5 opacity-60"
+                            ? "bg-well/80 border-line opacity-70"
+                            : "bg-canvas/80 border-ink/5 opacity-60"
                           : isLight
-                          ? "bg-white border-[#EBE4DC] shadow-xs hover:border-[#D9CFC4]"
-                          : "bg-[#101322] border-white/10 hover:border-white/20 shadow-md"
+                          ? "bg-card border-line shadow-xs hover:border-line"
+                          : "bg-card border-ink/10 hover:border-ink/20 shadow-md"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         {/* Checkbox + Title */}
                         <div className="flex items-start gap-3 flex-1 min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleTask(task.id)}
-                            className={`mt-0.5 w-5 h-5 rounded-lg border flex items-center justify-center transition cursor-pointer shrink-0 ${
-                              task.completed
-                                ? isLight
-                                  ? "bg-[#C25E42] border-[#C25E42] text-white"
-                                  : "bg-[#8B5CF6] border-[#8B5CF6] text-white"
-                                : isLight
-                                ? "border-[#C5BCB2] hover:border-[#C25E42] bg-[#FAF8F5]"
-                                : "border-white/20 hover:border-[#8B5CF6] bg-black/30"
-                            }`}
-                            title={task.completed ? "Mark incomplete" : "Mark completed"}
-                          >
-                            {task.completed && <Check size={13} strokeWidth={3} />}
-                          </button>
+                          <PenCheckbox
+                            checked={task.completed}
+                            onChange={() => handleToggleTask(task.id)}
+                            label={task.completed ? `Mark "${task.title}" as not done` : `Mark "${task.title}" as done`}
+                            className="mt-0.5"
+                          />
 
                           <div className="space-y-1.5 flex-1 min-w-0">
-                            <span className={`text-sm font-sans font-bold block truncate leading-snug ${
+                            <span className={`text-sm font-sans font-bold block break-words leading-snug ${
                               task.completed
-                                ? "line-through text-[#9B9890] dark:text-slate-500"
-                                : isLight ? "text-[#1A1614]" : "text-white"
+                                ? "line-through text-ink-3 dark:text-ink-3"
+                                : isLight ? "text-ink" : "text-ink"
                             }`}>
                               {task.title}
                             </span>
@@ -982,27 +926,27 @@ export default function DailyPlannerTab({
                             {/* Badges Row */}
                             <div className="flex flex-wrap items-center gap-2 text-xs">
                               {/* Priority badge */}
-                              <span className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold uppercase tracking-wider ${
+                              <span className={`px-2 py-0.5 rounded-md border text-xs font-mono font-bold uppercase tracking-wider ${
                                 priorityColors[task.priority]
                               }`}>
-                                {task.priority} Priority
+                                {task.priority} priority
                               </span>
 
                               {/* Duration badge */}
-                              <span className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-semibold flex items-center gap-1 ${
+                              <span className={`px-2 py-0.5 rounded-md border text-xs font-mono font-semibold flex items-center gap-1 ${
                                 isLight
-                                  ? "bg-[#FAF8F5] border-[#EBE4DC] text-[#736B63]"
-                                  : "bg-white/5 border-white/10 text-slate-300"
+                                  ? "bg-well border-line text-ink-3"
+                                  : "bg-ink/5 border-ink/10 text-ink-2"
                               }`}>
                                 <Clock size={11} />
                                 <span>{task.estimatedMinutes}m</span>
                               </span>
 
                               {/* Slot badge */}
-                              <span className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-semibold flex items-center gap-1 ${
+                              <span className={`px-2 py-0.5 rounded-md border text-xs font-mono font-semibold flex items-center gap-1 ${
                                 isLight
-                                  ? "bg-[#FAF8F5] border-[#EBE4DC] text-[#736B63]"
-                                  : "bg-white/5 border-white/10 text-slate-300"
+                                  ? "bg-well border-line text-ink-3"
+                                  : "bg-ink/5 border-ink/10 text-ink-2"
                               }`}>
                                 <SlotIcon size={11} />
                                 <span>{task.timeSlot}</span>
@@ -1011,7 +955,7 @@ export default function DailyPlannerTab({
 
                             {/* Short Note */}
                             {task.notes && (
-                              <p className={`text-xs ${isLight ? "text-[#736B63]" : "text-slate-400"} font-sans pt-0.5`}>
+                              <p className={`text-xs ${isLight ? "text-ink-3" : "text-ink-3"} font-sans pt-0.5`}>
                                 {task.notes}
                               </p>
                             )}
@@ -1026,10 +970,10 @@ export default function DailyPlannerTab({
                               onClick={() => onStartInTimer(task.estimatedMinutes, task.title)}
                               className={`px-2.5 py-1.5 rounded-xl text-xs font-mono font-bold transition flex items-center gap-1 cursor-pointer ${
                                 isLight
-                                  ? "bg-[#FFF2ED] hover:bg-[#FFE6DC] text-[#C25E42] border border-[#F2D5CA]"
-                                  : "bg-[#8B5CF6]/20 hover:bg-[#8B5CF6]/30 text-[#C084FC] border border-[#8B5CF6]/40"
+                                  ? "bg-accent-soft hover:bg-accent-soft text-accent-text border border-accent/30"
+                                  : "bg-accent/20 hover:bg-accent-hover/30 text-accent-text border border-accent/40"
                               }`}
-                              title="Start this task directly in the Timer tab"
+                              title="Start this task in the focus timer"
                             >
                               <Play size={11} fill="currentColor" />
                               <span className="hidden sm:inline">Timer</span>
@@ -1042,8 +986,8 @@ export default function DailyPlannerTab({
                               onClick={() => setExpandedTaskId(isExpanded ? null : task.id)}
                               className={`p-1.5 rounded-lg border transition cursor-pointer ${
                                 isLight
-                                  ? "bg-[#FAF8F5] text-[#736B63] hover:text-[#1A1614] border-[#EBE4DC]"
-                                  : "bg-white/5 text-slate-400 hover:text-white border-white/10"
+                                  ? "bg-well text-ink-3 hover:text-ink border-line"
+                                  : "bg-ink/5 text-ink-3 hover:text-ink border-ink/10"
                               }`}
                               title={isExpanded ? "Hide action steps" : "View action steps"}
                             >
@@ -1056,8 +1000,8 @@ export default function DailyPlannerTab({
                             onClick={() => handleDeleteTask(task.id)}
                             className={`p-1.5 rounded-lg border transition cursor-pointer ${
                               isLight
-                                ? "hover:bg-rose-50 text-[#9B9890] hover:text-rose-600 border-transparent hover:border-rose-200"
-                                : "hover:bg-rose-500/10 text-slate-500 hover:text-rose-400 border-transparent hover:border-rose-500/20"
+                                ? "hover:bg-bad-soft text-ink-3 hover:text-bad-text border-transparent hover:border-bad/30"
+                                : "hover:bg-bad/10 text-ink-3 hover:text-bad-text border-transparent hover:border-bad/20"
                             }`}
                             title="Delete task"
                           >
@@ -1073,19 +1017,19 @@ export default function DailyPlannerTab({
                           animate={{ opacity: 1, height: "auto" }}
                           exit={{ opacity: 0, height: 0 }}
                           className={`mt-3 pt-3 border-t text-xs font-sans space-y-1.5 ${
-                            isLight ? "border-[#EBE4DC] text-[#554E47]" : "border-white/10 text-slate-300"
+                            isLight ? "border-line text-ink-2" : "border-ink/10 text-ink-2"
                           }`}
                         >
-                          <span className={`text-[10px] uppercase font-mono font-bold block ${
-                            isLight ? "text-[#736B63]" : "text-slate-400"
+                          <span className={`text-xs uppercase font-mono font-bold block ${
+                            isLight ? "text-ink-3" : "text-ink-3"
                           }`}>
                             AI Execution Steps:
                           </span>
                           <ul className="space-y-1 pl-1">
                             {task.actionSteps.map((step, idx) => (
                               <li key={idx} className="flex items-start gap-2">
-                                <span className={`text-[10px] font-mono font-bold mt-0.5 ${
-                                  isLight ? "text-[#C25E42]" : "text-[#C084FC]"
+                                <span className={`text-xs font-mono font-bold mt-0.5 ${
+                                  isLight ? "text-accent-text" : "text-accent-text"
                                 }`}>
                                   {idx + 1}.
                                 </span>
@@ -1105,25 +1049,25 @@ export default function DailyPlannerTab({
 
         {/* Right Column: Multi-turn Gemini Planner (5 Cols on desktop) */}
         <div className="lg:col-span-5 flex flex-col h-full min-h-[500px]">
-          <div className={`p-5 rounded-3xl border flex-1 flex flex-col transition-all ${
+          <div className={`p-5 rounded-3xl border flex-1 flex flex-col transition ${
             isLight
-              ? "bg-white border-[#EBE4DC] shadow-sm text-[#1A1614]"
-              : "bg-[#101322] border-white/10 shadow-[0_4px_24px_rgba(0,0,0,0.4)] text-white"
+              ? "bg-card border-line shadow-sm text-ink"
+              : "bg-card border-line shadow-md text-ink"
           }`}>
             {/* Gemini Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-black/5 dark:border-white/5">
+            <div className="flex items-center justify-between pb-3 border-b border-black/5 dark:border-ink/5">
               <div className="flex items-center gap-2.5">
                 <div className={`p-2 rounded-xl ${
-                  isLight ? "bg-[#FFF2ED] text-[#C25E42]" : "bg-[#8B5CF6]/20 text-[#C084FC]"
+                  isLight ? "bg-accent-soft text-accent-text" : "bg-accent/20 text-accent-text"
                 }`}>
                   <Bot size={18} />
                 </div>
                 <div>
                   <h3 className="text-sm font-bold font-sans">
-                    Planner Gemini
+                    Study coach
                   </h3>
-                  <span className={`text-[10px] font-mono ${isLight ? "text-[#736B63]" : "text-slate-400"}`}>
-                    Powered by Gemini 3.8 Flash
+                  <span className={`text-xs font-mono ${isLight ? "text-ink-3" : "text-ink-3"}`}>
+                    Ask about your plan
                   </span>
                 </div>
               </div>
@@ -1135,17 +1079,17 @@ export default function DailyPlannerTab({
                     {
                       id: `reset_${Date.now()}`,
                       role: "assistant",
-                      content: "Chat cleared! What study goals would you like Gemini to plan next?",
+                      content: "Chat cleared. What would you like to plan next?",
                       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
                     }
                   ]);
                 }}
                 className={`p-1.5 rounded-lg border transition cursor-pointer ${
                   isLight
-                    ? "bg-[#FAF8F5] text-[#736B63] hover:text-[#1A1614] border-[#EBE4DC]"
-                    : "bg-white/5 text-slate-400 hover:text-white border-white/10"
+                    ? "bg-well text-ink-3 hover:text-ink border-line"
+                    : "bg-ink/5 text-ink-3 hover:text-ink border-ink/10"
                 }`}
-                title="Clear chat thread"
+                title="Clear chat"
               >
                 <RotateCcw size={13} />
               </button>
@@ -1165,7 +1109,7 @@ export default function DailyPlannerTab({
                   >
                     {isBot && (
                       <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 text-xs font-bold ${
-                        isLight ? "bg-[#FFF2ED] text-[#C25E42]" : "bg-[#8B5CF6]/25 text-[#C084FC]"
+                        isLight ? "bg-accent-soft text-accent-text" : "bg-accent/25 text-accent-text"
                       }`}>
                         <Bot size={14} />
                       </div>
@@ -1174,17 +1118,17 @@ export default function DailyPlannerTab({
                     <div className={`max-w-[85%] rounded-2xl p-3 text-xs font-sans leading-relaxed ${
                       isBot
                         ? isLight
-                          ? "bg-[#FAF8F5] border border-[#EBE4DC] text-[#1A1614]"
-                          : "bg-white/5 border border-white/10 text-slate-200"
+                          ? "bg-well border border-line text-ink"
+                          : "bg-ink/5 border border-ink/10 text-ink"
                         : isLight
-                        ? "bg-[#C25E42] text-white"
-                        : "bg-[#8B5CF6] text-white"
+                        ? "bg-accent text-on-accent"
+                        : "bg-accent text-on-accent"
                     }`}>
                       <p className="whitespace-pre-wrap">{msg.content}</p>
-                      <span className={`text-[9px] font-mono block mt-1 ${
+                      <span className={`text-xs font-mono block mt-1 ${
                         isBot
-                          ? isLight ? "text-[#9B9890]" : "text-slate-400"
-                          : "text-white/70 text-right"
+                          ? isLight ? "text-ink-3" : "text-ink-3"
+                          : "text-ink-2 text-right"
                       }`}>
                         {msg.timestamp}
                       </span>
@@ -1192,7 +1136,7 @@ export default function DailyPlannerTab({
 
                     {!isBot && (
                       <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 text-xs font-bold ${
-                        isLight ? "bg-[#FAF8F5] text-[#1A1614] border border-[#EBE4DC]" : "bg-white/10 text-white"
+                        isLight ? "bg-well text-ink border border-line" : "bg-ink/10 text-ink"
                       }`}>
                         <UserIcon size={14} />
                       </div>
@@ -1202,15 +1146,15 @@ export default function DailyPlannerTab({
               })}
 
               {isChatLoading && (
-                <div className="flex items-center gap-2 text-xs font-mono text-slate-400 pl-2">
+                <div className="flex items-center gap-2 text-xs font-mono text-ink-3 pl-2">
                   <Loader2 size={13} className="animate-spin" />
-                  <span>Gemini is formulating advice...</span>
+                  <span>Thinking</span>
                 </div>
               )}
             </div>
 
             {/* Quick Gemini Prompt Suggestions */}
-            <div className="flex flex-wrap items-center gap-1.5 pb-2.5 border-t border-black/5 dark:border-white/5 pt-2">
+            <div className="flex flex-wrap items-center gap-1.5 pb-2.5 border-t border-black/5 dark:border-ink/5 pt-2">
               {[
                 "How should I structure today?",
                 "Prioritize my hardest subject",
@@ -1221,10 +1165,10 @@ export default function DailyPlannerTab({
                   type="button"
                   onClick={() => handleSendChat(suggestion)}
                   disabled={isChatLoading}
-                  className={`text-[10px] font-sans px-2 py-0.5 rounded-lg border transition cursor-pointer truncate max-w-[190px] ${
+                  className={`text-xs font-sans px-2 py-0.5 rounded-lg border transition cursor-pointer truncate max-w-[190px] ${
                     isLight
-                      ? "bg-[#FAF8F5] hover:bg-[#F5EFE9] text-[#736B63] hover:text-[#1A1614] border-[#EBE4DC]"
-                      : "bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white border-white/10"
+                      ? "bg-well hover:bg-raised text-ink-3 hover:text-ink border-line"
+                      : "bg-ink/5 hover:bg-ink/10 text-ink-3 hover:text-ink border-ink/10"
                   }`}
                 >
                   {suggestion}
@@ -1244,21 +1188,21 @@ export default function DailyPlannerTab({
                 type="text"
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
-                placeholder="Ask Gemini..."
+                placeholder="Ask about your plan"
                 className={`flex-1 px-3.5 py-2.5 rounded-xl border text-xs font-sans focus:outline-none transition ${
                   isLight
-                    ? "bg-[#FAF8F5] border-[#EBE4DC] text-[#1A1614] focus:border-[#C25E42] placeholder:text-[#9B9890]"
-                    : "bg-[#0C0E18] border-white/10 text-white focus:border-[#8B5CF6] placeholder:text-slate-500"
+                    ? "bg-well border-line text-ink focus:border-accent placeholder:text-ink-3"
+                    : "bg-well border-line text-ink focus:border-accent/50 placeholder:text-ink-3"
                 }`}
               />
 
               <button
                 type="submit"
                 disabled={!chatInput.trim() || isChatLoading}
-                className={`p-2.5 rounded-xl text-white transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                className={`p-2.5 rounded-xl text-ink transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   isLight
-                    ? "bg-[#C25E42] hover:bg-[#B25136]"
-                    : "bg-[#8B5CF6] hover:bg-[#7C3AED]"
+                    ? "bg-accent hover:bg-accent-hover"
+                    : "bg-accent hover:bg-accent-hover"
                 }`}
                 title="Send message"
               >
@@ -1269,6 +1213,19 @@ export default function DailyPlannerTab({
         </div>
 
       </div>
+
+      <ConfirmDialog
+        open={confirmClearOpen}
+        title="Remove every task for today?"
+        message={`All ${tasks.length} task${tasks.length === 1 ? "" : "s"} will be removed from your planner. This cannot be undone.`}
+        confirmLabel="Remove all"
+        tone="danger"
+        onConfirm={() => {
+          setTasks([]);
+          setConfirmClearOpen(false);
+        }}
+        onCancel={() => setConfirmClearOpen(false)}
+      />
     </div>
   );
 }

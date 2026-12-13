@@ -5,6 +5,7 @@ import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import Tesseract from "tesseract.js";
 import { PastPaper } from "../types";
 import { loadPdfJs } from "../utils/pdfRenderer";
+import PageHeader from "./ui/PageHeader";
 
 try {
   if (pdfjsLib?.GlobalWorkerOptions) {
@@ -55,7 +56,9 @@ function clean(t: any): string {
     .replace(/^\s{0,3}#{1,6}\s*/gm, "")
     .replace(/^\s*([-*_]){3,}\s*$/gm, "")
     .replace(/`+/g, "")
-    .replace(/\\\$/g, "$");
+    .replace(/\\\$/g, "$")
+    // Tick and cross marks stay. Decorative emoji from the model are dropped.
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{2712}\u{2714}-\u{2716}\u{2718}-\u{27BF}\u{2B50}\uFE0F\u200D]/gu, "");
 }
 
 const esc = (s: string): string =>
@@ -225,7 +228,11 @@ async function llm({ system, messages, cfg, stream, onToken, json, signal }: Llm
     await new Promise((r) => setTimeout(r, 800 * (i + 1)));
   }
 
-  // Graceful fallback to autonomous academic engine if network drops or server fails
+  // If the server cannot be reached, chat can still show the built-in study notes, but marking must
+  // never invent a result, so it stops with a clear message instead.
+  if ((!res || !res.ok) && json) {
+    throw new Error("The marking service could not be reached. Check your connection and try again.");
+  }
   if (!res || !res.ok) {
     const fallbackText = getClientAutonomousResponse(system, messages, !!json);
     if (stream && onToken) {
@@ -304,10 +311,13 @@ Rules:
 - student_answer must quote the student's transcribed answer faithfully (or "No answer found").
 - correct_answer is the full correct answer according to the mark scheme.
 - points lists each mark scheme point with earned true/false.
-- mistakes lists only real errors: issue = what went wrong, fix = how to get the mark. Empty array if full marks.
+- Marks come from the mark scheme or marks the user typed, never from your own view of how good an answer is. Parse the scheme first into parts with their maximum marks and credit points (including accept/allow lists, alternatives, own-words and level-band descriptors, ECF).
+- MCQ: the exact letter, or the exact content when the scheme says so; a right idea with the wrong letter earns nothing for that point. Numbers: the value AND the unit or precision the scheme requires; no unit where one is demanded means no mark. "Any n of": one mark per valid distinct point, capped at n; paraphrases of the same point count once. Own-words answers: credit meaning that matches a scheme point, never vague association. Level bands: award the band the answer sits in, never round up. ECF only when the scheme allows it.
+- Never award more than the maximum for a part, never credit a point the scheme does not list, never deduct for anything the scheme does not state (spelling and grammar only when it says so). Where the scheme is ambiguous, take its plainest reading and say so in tip.
+- mistakes lists only real errors, at most 35 words each: issue = why the marks were lost, phrased against the scheme point; fix = the short, exam-accurate model answer with units; tip = a one-line examiner tip or next step (optional). Empty array if full marks.
 - Write plain text only: no LaTeX, no dollar signs, no markdown symbols. Maths as plain text (x^2, 3/4).
 Return JSON only in exactly this shape:
-{"overall_feedback":"2-3 sentence summary","questions":[{"id":"1a","question":"short question text","max_marks":2,"awarded":1,"student_answer":"","correct_answer":"","points":[{"text":"","earned":true}],"mistakes":[{"issue":"","fix":""}]}]}`;
+{"overall_feedback":"2-3 sentence summary","questions":[{"id":"1a","question":"short question text","max_marks":2,"awarded":1,"student_answer":"","correct_answer":"","points":[{"text":"","earned":true}],"mistakes":[{"issue":"","fix":"","tip":""}]}]}`;
 
 const layerText = (tc: any): string => {
   let y: number | null = null;
@@ -442,8 +452,13 @@ async function ocr(p: { img: string; hint: string }, label: string): Promise<str
     }
   }
   if (p.hint.length > 30) return p.hint;
-  tesseractWorker = tesseractWorker || (await Tesseract.createWorker("eng"));
-  return (await tesseractWorker.recognize("data:image/jpeg;base64," + p.img)).data.text;
+  try {
+    tesseractWorker = tesseractWorker || (await Tesseract.createWorker("eng"));
+    return (await tesseractWorker.recognize("data:image/jpeg;base64," + p.img)).data.text;
+  } catch {
+    tesseractWorker = null;
+    throw new Error("The writing on this page could not be read. Try a sharper photo, or upload the PDF instead.");
+  }
 }
 
 async function pool<T, R>(items: T[], n: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -471,7 +486,7 @@ const gradeLLM = async (o: Omit<LlmOptions, "cfg">): Promise<string> => {
     } catch (e2: any) {
       e = e2;
     }
-    throw new Error("Marking failed. " + e.message);
+    throw new Error("Marking failed. " + (e?.message || "No answer from the marking service."));
   }
 };
 
@@ -511,6 +526,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
   const [isChatDrag, setIsChatDrag] = useState(false);
   const [isChatBusy, setIsChatBusy] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const genRef = useRef(0);
@@ -601,6 +617,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
 
   // Microphone Speech Recognition with explicit permission request
   const handleToggleMic = async () => {
+    setVoiceNotice(null);
     if (isListening) {
       if (recognitionRef.current) {
         recognitionRef.current.stop();
@@ -616,7 +633,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
       const SpeechRecognition =
         (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       if (!SpeechRecognition) {
-        alert("Speech recognition is not supported in this browser. Please use Chrome, Edge, or Safari.");
+        setVoiceNotice("Voice input is not supported in this browser. Try Chrome, Edge or Safari.");
         return;
       }
 
@@ -641,7 +658,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
       recognition.start();
       recognitionRef.current = recognition;
     } catch {
-      alert("Microphone permission was denied or unavailable. Please allow microphone access in your browser settings.");
+      setVoiceNotice("The microphone is blocked or unavailable. Allow microphone access in your browser settings, then try again.");
     }
   };
 
@@ -815,7 +832,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
               messages: [{ role: "user", content: "ping" }]
             });
           } catch (e: any) {
-            throw new Error(`${name} connection failed. ${e.message}`);
+            throw new Error(`${name} connection failed. ${e?.message || "No answer."}`);
           }
         }
       }
@@ -838,7 +855,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
         try {
           t = await ocr(j.p, j.l);
         } catch (e: any) {
-          throw new Error(`Could not read ${j.l}. ${e.message}`);
+          throw new Error(`Could not read ${j.l}. ${e?.message || ""}`.trim());
         }
         d++;
         setProgressInfo({
@@ -899,7 +916,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
       setGradingResult({ report: final, extractedTexts: T });
     } catch (e: any) {
       console.error(e);
-      setPaperError(e.message || "An error occurred while checking the paper.");
+      setPaperError(e?.message || "Something went wrong while checking the paper. Try again.");
       setProgressInfo(null);
     } finally {
       setIsCheckingPaper(false);
@@ -937,38 +954,19 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
     return { qs, got, tot, pct, n, cls, verdict, cnt, wrong, overall_feedback: r.overall_feedback || "" };
   }, [gradingResult]);
 
-  // Dynamic theme CSS variables matching Engez Nafsak's Velvet Obsidian & Royal Iris (Dark) and Ivory Calico & Terracotta Bronze (Light)
-  const themeVars = isLight
-    ? ({
-        "--bg": "#FBF9F5",
-        "--card": "#FFFFFF",
-        "--ink": "#1A1614",
-        "--mute": "#82776E",
-        "--line": "#EBE4DC",
-        "--soft": "#F5EFE9",
-        "--acc": "#C25E42",
-        "--acc-hover": "#B25136",
-        "--on-acc": "#FFFFFF",
-        "--ok": "#4D7C5B",
-        "--mid": "#B37D36",
-        "--bad": "#B84747",
-        "--hero-base": "#1A1614"
-      } as React.CSSProperties)
-    : ({
-        "--bg": "#090A10",
-        "--card": "#101322",
-        "--ink": "#F8FAFC",
-        "--mute": "#94A3B8",
-        "--line": "rgba(255, 255, 255, 0.08)",
-        "--soft": "#161A2B",
-        "--acc": "#8B5CF6",
-        "--acc-hover": "#7C3AED",
-        "--on-acc": "#FFFFFF",
-        "--ok": "#10B981",
-        "--mid": "#F59E0B",
-        "--bad": "#F43F5E",
-        "--hero-base": "#101322"
-      } as React.CSSProperties);
+  // The tutor's scoped styles use their own variable names. They all point at the shared design tokens
+  // (canvas, card, ink, accent ...), so this page follows the theme without a second palette.
+  // --card, --ink, --line, --ok and --bad share their names with the tokens and are inherited as they are.
+  const themeVars = {
+    "--bg": "var(--canvas)",
+    "--mute": "var(--ink-3)",
+    "--soft": "var(--well)",
+    "--acc": "var(--accent)",
+    "--acc-hover": "var(--accent-hover)",
+    "--on-acc": "var(--on-accent)",
+    "--mid": "var(--warn)",
+    "--hero-base": "var(--card)"
+  } as React.CSSProperties;
 
   return (
     <section id="ai-examiner" style={themeVars} className="space-y-5 pb-12">
@@ -1666,49 +1664,34 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
       `}</style>
 
       {/* Top Header & Navigation Sub-tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div
-            className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
-            style={{
-              background: isLight ? "#FFF2ED" : "rgba(139, 92, 246, 0.16)",
-              color: "var(--acc)",
-              border: "1px solid var(--line)"
-            }}
-          >
-            <GraduationCap size={20} />
+      <PageHeader
+        title="Tutor"
+        description="Ask a question, or upload a past paper and get it marked step by step."
+        actions={
+          <div className="ex-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "chat"}
+              className={activeTab === "chat" ? "on" : ""}
+              onClick={() => setActiveTab("chat")}
+            >
+              <Sparkles size={15} />
+              <span>Chat</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "paper"}
+              className={activeTab === "paper" ? "on" : ""}
+              onClick={() => setActiveTab("paper")}
+            >
+              <FileText size={15} />
+              <span>Mark a paper</span>
+            </button>
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">AI Examiner & Tutor</h1>
-            <p className="text-xs" style={{ color: "var(--mute)" }}>
-              Fast AI Chatbot & High-Accuracy OCR Paper Correction
-            </p>
-          </div>
-        </div>
-
-        <div className="ex-tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "chat"}
-            className={activeTab === "chat" ? "on" : ""}
-            onClick={() => setActiveTab("chat")}
-          >
-            <Sparkles size={15} />
-            <span>Chatbot</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "paper"}
-            className={activeTab === "paper" ? "on" : ""}
-            onClick={() => setActiveTab("paper")}
-          >
-            <FileText size={15} />
-            <span>Paper Correction</span>
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* PANEL 1: CHATBOT */}
       {activeTab === "chat" && (
@@ -1787,6 +1770,16 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
               </div>
             )}
 
+            {voiceNotice && (
+              <p
+                role="alert"
+                className="mb-2 rounded-lg border px-3 py-2 text-[13px] leading-relaxed"
+                style={{ borderColor: "color-mix(in srgb, var(--warn) 35%, transparent)", background: "var(--warn-soft)", color: "var(--warn-text)" }}
+              >
+                {voiceNotice}
+              </p>
+            )}
+
             <div className="ex-bar">
               <button
                 type="button"
@@ -1857,7 +1850,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
                     handleSendChat();
                   }
                 }}
-                placeholder={isListening ? "Listening... Speak now..." : "Type your message"}
+                placeholder={isListening ? "Listening. Speak now" : "Type your message"}
               />
               <button
                 type="button"
@@ -2015,33 +2008,12 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
                   renderedMetrics.cls === "mid" ? "mid" : renderedMetrics.cls === "bad" ? "bad" : ""
                 }`}
               >
-                <div className="ex-ringw">
-                  <svg className="ex-ring" viewBox="0 0 120 120">
-                    <circle className="ex-trk" cx="60" cy="60" r="52" />
-                    <circle
-                      className="ex-arc"
-                      id="arc"
-                      cx="60"
-                      cy="60"
-                      r="52"
-                      strokeDasharray={326.7}
-                      strokeDashoffset={strokeOffset}
-                      transform="rotate(-90 60 60)"
-                    />
-                  </svg>
-                  <div className="ex-pc">
-                    <b id="pnum">{animatedPct}</b>
-                    <span>percent</span>
-                  </div>
-                </div>
-
                 <div className="ex-hi">
-                  <div className="mk1">Your mark</div>
+                  <div className="mk1">Total</div>
                   <div className="big">
                     {renderedMetrics.n(renderedMetrics.got)}
                     <small> / {renderedMetrics.n(renderedMetrics.tot)}</small>
                   </div>
-                  <div className="vd">{renderedMetrics.verdict}</div>
                   <p>{clean(renderedMetrics.overall_feedback).replace(/\*+/g, "").trim()}</p>
                   <div className="ex-st">
                     <span>{renderedMetrics.cnt("ok")} full marks</span>
@@ -2075,6 +2047,12 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
                             <span className="ex-lb ok">How to fix it</span>
                             {clean(m.fix).replace(/\*+/g, "").trim()}
                           </p>
+                          {m.tip ? (
+                            <p>
+                              <span className="ex-lb">Tip</span>
+                              {clean(m.tip).replace(/\*+/g, "").trim()}
+                            </p>
+                          ) : null}
                         </React.Fragment>
                       ))
                     ) : (

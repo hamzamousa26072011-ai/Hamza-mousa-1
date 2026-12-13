@@ -236,7 +236,7 @@ export async function sendRealFriendRequest(
   ) {
     return {
       success: false,
-      message: "That is your own 5-digit code or handle! Share your code with your friends or family."
+      message: "That is your own 5-digit code or handle. Share your code with friends or family."
     };
   }
 
@@ -249,7 +249,7 @@ export async function sendRealFriendRequest(
   ) {
     return {
       success: false,
-      message: `You are already friends in your study circle!`
+      message: `You are already friends in your study circle.`
     };
   }
 
@@ -284,7 +284,7 @@ export async function sendRealFriendRequest(
   if (targetStudent.uid === currentUid || targetStudent.fiveDigitCode === senderCode) {
     return {
       success: false,
-      message: "That is your own 5-digit code! Share your code with friends or family."
+      message: "That is your own 5-digit code. Share your code with friends or family."
     };
   }
 
@@ -292,7 +292,7 @@ export async function sendRealFriendRequest(
   if (existingFriends.some(f => f.id === targetStudent.uid || f.id === `friend_${targetStudent.uid}`)) {
     return {
       success: false,
-      message: `${targetStudent.displayName || targetStudent.username} is already your study buddy!`
+      message: `${targetStudent.displayName || targetStudent.username} is already your study buddy.`
     };
   }
 
@@ -402,7 +402,7 @@ export async function sendRealFriendRequest(
 
   return {
     success: true,
-    message: `Added ${targetStudent.displayName || targetStudent.username} (Code: ${targetStudent.fiveDigitCode || cleanTarget}) to your friends list!`,
+    message: `Added ${targetStudent.displayName || targetStudent.username} (code ${targetStudent.fiveDigitCode || cleanTarget}) to your friends list.`,
     request: localItem,
     friend: newFriend
   };

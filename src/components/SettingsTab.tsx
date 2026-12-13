@@ -1,15 +1,8 @@
-import React, { useState } from "react";
-import { 
-  Settings, 
-  Sun, 
-  Moon, 
-  Clock, 
-  CheckCircle2, 
-  BookOpen, 
-  Plus, 
-  X, 
-  Sliders 
-} from "lucide-react";
+import React, { useId, useState } from "react";
+import { motion } from "motion/react";
+import { BookOpen, ChevronRight, HelpCircle, LogIn, LogOut, Moon, Plus, ShieldCheck, Sun, X, Globe } from "lucide-react";
+import PageHeader from "./ui/PageHeader";
+import { EASE } from "../lib/motion";
 
 interface SettingsTabProps {
   settings?: {
@@ -29,16 +22,106 @@ interface SettingsTabProps {
   onLogout?: () => void;
   onGoogleLogin?: () => void;
   isGoogleLoading?: boolean;
-  offlineMode?: boolean;
-  subjectsCount?: number;
-  tasksCount?: number;
-  onClearWorkspace?: () => void;
   onOpenPrivacyPolicy?: () => void;
-  onOpenPrivacy?: () => void;
   onOpenDnsModal?: () => void;
   onOpenUserGuide?: () => void;
-  onOpenGuide?: () => void;
 }
+
+const DURATIONS = [
+  { mins: 25, label: "25 min" },
+  { mins: 45, label: "45 min" },
+  { mins: 50, label: "50 min" },
+  { mins: 60, label: "60 min" },
+  { mins: 75, label: "75 min" },
+  { mins: 120, label: "2 hours" },
+];
+
+/** A row inside a settings group: label and help on the left, the control on the right. */
+function Row({
+  title,
+  help,
+  children,
+  stacked = false,
+}: {
+  title: string;
+  help?: string;
+  children: React.ReactNode;
+  stacked?: boolean;
+}) {
+  return (
+    <div
+      className={`flex flex-col gap-3 px-5 py-4 ${
+        stacked ? "" : "sm:flex-row sm:items-center sm:justify-between sm:gap-6"
+      }`}
+    >
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-ink">{title}</p>
+        {help && <p className="mt-0.5 max-w-[48ch] text-[13px] leading-relaxed text-ink-3">{help}</p>}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  );
+}
+
+function Group({ title, children, id }: { title: string; children: React.ReactNode; id: string }) {
+  return (
+    <section aria-labelledby={id} className="mb-6">
+      <h2 id={id} className="mb-2 px-1 text-[13px] font-medium text-ink-3">
+        {title}
+      </h2>
+      <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card">{children}</div>
+    </section>
+  );
+}
+
+/** Two or more options in one pill, the chosen one marked by a sliding highlight. */
+function Segmented<T extends string>({
+  value,
+  onChange,
+  options,
+  label,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string; icon?: React.ReactNode }[];
+  label: string;
+}) {
+  const group = useId();
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-xl border border-line bg-well p-0.5">
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(o.value)}
+            className={`relative inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3.5 text-[13px] font-medium transition-colors duration-150 ${
+              active ? "text-ink" : "text-ink-3 hover:text-ink-2"
+            }`}
+          >
+            {active && (
+              <motion.span
+                layoutId={`seg-${group}`}
+                transition={{ duration: 0.22, ease: EASE }}
+                className="absolute inset-0 rounded-[10px] border border-line-strong bg-raised shadow-xs"
+              />
+            )}
+            <span className="relative flex items-center gap-1.5">
+              {o.icon}
+              {o.label}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const ghostButton =
+  "inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-[13px] font-medium text-ink-2 transition-colors duration-150 hover:bg-well hover:text-ink disabled:opacity-50";
 
 export default function SettingsTab({
   settings,
@@ -46,325 +129,214 @@ export default function SettingsTab({
   subjects = [],
   onAddSubject,
   onDeleteSubject,
-  focusMinutesSelected = 50,
+  focusMinutesSelected,
   onDurationChange,
   themeMode: propThemeMode,
   onThemeChange,
+  currentUser,
+  onLogin,
+  onLogout,
+  onGoogleLogin,
+  isGoogleLoading = false,
+  onOpenPrivacyPolicy,
+  onOpenDnsModal,
+  onOpenUserGuide,
 }: SettingsTabProps) {
-  const activeTheme = settings?.themeMode || propThemeMode || "dark";
-  const isLight = activeTheme === "light";
+  const theme = settings?.themeMode || propThemeMode || "dark";
+  const [newSubject, setNewSubject] = useState("");
 
-  const [newSubjectInput, setNewSubjectInput] = useState("");
-
-  const handleSetTheme = (mode: "light" | "dark") => {
-    if (onUpdateSettings) {
-      onUpdateSettings({ themeMode: mode });
-    }
-    if (onThemeChange) {
-      onThemeChange(mode);
-    }
+  const setTheme = (mode: "light" | "dark") => {
+    onUpdateSettings?.({ themeMode: mode });
+    onThemeChange?.(mode);
   };
 
-  const handleSetTimeSystem = (sys: "12" | "24") => {
-    if (onUpdateSettings) {
-      onUpdateSettings({ timeSystem: sys });
-    }
-  };
-
-  const handleCreateSubject = (e: React.FormEvent) => {
+  const addSubject = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSubjectInput.trim() || !onAddSubject) return;
-    onAddSubject(newSubjectInput.trim());
-    setNewSubjectInput("");
+    const name = newSubject.trim();
+    if (!name || !onAddSubject) return;
+    onAddSubject(name);
+    setNewSubject("");
   };
 
-  const DURATION_OPTIONS = [
-    { mins: 25, label: "25m (Quick Focus)" },
-    { mins: 45, label: "45m (Paper 2)" },
-    { mins: 50, label: "50m (Deep Study)" },
-    { mins: 60, label: "60m (Paper 6)" },
-    { mins: 75, label: "75m (Paper 4)" },
-    { mins: 120, label: "120m (Full Math)" }
-  ];
+  const isGuest = !!currentUser?.isAnonymous;
+  const accountName = currentUser?.displayName || currentUser?.email || "Your account";
 
   return (
-    <div className={`space-y-6 pb-16 max-w-4xl ${isLight ? "text-[#1A1614]" : "text-[#F1F3F8]"}`}>
-      {/* Header & Status */}
-      <header
-        className={`rounded-2xl border p-5 sm:p-6 ${
-          isLight
-            ? "bg-[#FFFFFF] border-[#EBE4DC] shadow-xs"
-            : "bg-[#191E28] border-[#283040]"
-        }`}
-      >
-        <div className="flex items-center gap-2.5">
-          <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-              isLight ? "bg-[#FFF2ED] text-[#C25E42]" : "bg-[#8B5CF6]/20 text-[#C084FC]"
-            }`}
-          >
-            <Settings size={18} />
-          </div>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Workspace Settings</h1>
-            <p className={`text-xs sm:text-sm mt-0.5 ${isLight ? "text-[#82776E]" : "text-[#94A3B8]"}`}>
-              Customize your visual theme, time format, active subjects, and study preferences.
-            </p>
-          </div>
-        </div>
-      </header>
+    <div className="max-w-3xl pb-8">
+      <PageHeader title="Settings" description="Appearance, clock, subjects and your account." />
 
-      {/* Section 1: Appearance & Display */}
-      <section
-        aria-labelledby="appearance-heading"
-        className={`rounded-2xl border p-5 sm:p-6 space-y-5 ${
-          isLight ? "bg-[#FFFFFF] border-[#EBE4DC] shadow-xs" : "bg-[#191E28] border-[#283040]"
-        }`}
-      >
-        <div className="flex items-center gap-2">
-          <Sliders size={16} className={isLight ? "text-[#C25E42]" : "text-[#C084FC]"} />
-          <h2 id="appearance-heading" className="text-base sm:text-lg font-bold">
-            Appearance & Display
-          </h2>
-        </div>
-
-        {/* Theme Switcher Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5" role="radiogroup" aria-label="Color Theme">
-          {/* Light Theme Card */}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={isLight}
-            onClick={() => handleSetTheme("light")}
-            className={`p-4 rounded-2xl border text-left transition-all duration-200 flex items-start justify-between cursor-pointer ${
-              isLight
-                ? "bg-[#FFF2ED] border-[#C25E42] ring-2 ring-[#C25E42]/25 shadow-xs"
-                : "bg-[#12161F] border-[#283040] hover:border-[#8B5CF6]/50"
-            }`}
-          >
-            <div className="flex items-start gap-3">
-              <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                  isLight ? "bg-[#C25E42] text-white shadow-xs" : "bg-[#191E28] text-slate-400"
-                }`}
-              >
-                <Sun size={18} />
-              </div>
-              <div>
-                <div className={`text-sm font-bold ${isLight ? "text-[#1A1614]" : "text-white"}`}>
-                  Light Theme
-                </div>
-                <p className={`text-xs mt-0.5 ${isLight ? "text-[#82776E]" : "text-slate-400"}`}>
-                  Warm ivory canvas with terracotta bronze accents and high contrast text.
-                </p>
-              </div>
-            </div>
-            {isLight && <CheckCircle2 size={18} className="text-[#C25E42] shrink-0 mt-0.5" />}
-          </button>
-
-          {/* Dark Theme Card */}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={!isLight}
-            onClick={() => handleSetTheme("dark")}
-            className={`p-4 rounded-2xl border text-left transition-all duration-200 flex items-start justify-between cursor-pointer ${
-              !isLight
-                ? "bg-[#8B5CF6]/15 border-[#8B5CF6] ring-2 ring-[#8B5CF6]/30 shadow-xs"
-                : "bg-[#FAF8F5] border-[#EBE4DC] hover:border-[#C25E42]/50"
-            }`}
-          >
-            <div className="flex items-start gap-3">
-              <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                  !isLight ? "bg-[#8B5CF6] text-white shadow-xs" : "bg-white text-[#82776E] border border-[#EBE4DC]"
-                }`}
-              >
-                <Moon size={18} />
-              </div>
-              <div>
-                <div className={`text-sm font-bold ${!isLight ? "text-white" : "text-[#1A1614]"}`}>
-                  Dark Theme
-                </div>
-                <p className={`text-xs mt-0.5 ${!isLight ? "text-slate-300" : "text-[#82776E]"}`}>
-                  Deep midnight slate with radiant purple accents for low-glare study.
-                </p>
-              </div>
-            </div>
-            {!isLight && <CheckCircle2 size={18} className="text-[#C084FC] shrink-0 mt-0.5" />}
-          </button>
-        </div>
-
-        {/* Time Format Preference */}
+      <Group id="appearance" title="Appearance">
+        <Row title="Theme" help="Cream by default. Pick dark here if you prefer it.">
+          <Segmented
+            label="Theme"
+            value={theme}
+            onChange={setTheme}
+            options={[
+              { value: "light", label: "Light", icon: <Sun size={14} /> },
+              { value: "dark", label: "Dark", icon: <Moon size={14} /> },
+            ]}
+          />
+        </Row>
         {settings && (
-          <div className={`pt-4 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-            isLight ? "border-[#EBE4DC]" : "border-[#283040]"
-          }`}>
-            <div>
-              <div className="text-sm font-bold">
-                Clock & Exam Time Format
-              </div>
-              <p className={`text-xs ${isLight ? "text-[#82776E]" : "text-[#94A3B8]"}`}>
-                Choose how timetable hours, deadlines, and countdowns appear.
-              </p>
-            </div>
-
-            <div className={`inline-flex p-1 rounded-xl border ${
-              isLight ? "bg-[#FAF8F5] border-[#EBE4DC]" : "bg-[#12161F] border-[#283040]"
-            }`}>
-              <button
-                type="button"
-                onClick={() => handleSetTimeSystem("12")}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                  settings.timeSystem === "12"
-                    ? isLight
-                      ? "bg-[#C25E42] text-white shadow-xs"
-                      : "bg-[#8B5CF6] text-white shadow-xs"
-                    : isLight
-                    ? "text-[#82776E] hover:text-[#1A1614]"
-                    : "text-[#94A3B8] hover:text-white"
-                }`}
-              >
-                12-Hour (AM/PM)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSetTimeSystem("24")}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                  settings.timeSystem === "24"
-                    ? isLight
-                      ? "bg-[#C25E42] text-white shadow-xs"
-                      : "bg-[#8B5CF6] text-white shadow-xs"
-                    : isLight
-                    ? "text-[#82776E] hover:text-[#1A1614]"
-                    : "text-[#94A3B8] hover:text-white"
-                }`}
-              >
-                24-Hour (14:00)
-              </button>
-            </div>
-          </div>
+          <Row title="Time format" help="Used for exam times and deadlines.">
+            <Segmented
+              label="Time format"
+              value={settings.timeSystem}
+              onChange={(v) => onUpdateSettings?.({ timeSystem: v })}
+              options={[
+                { value: "12", label: "12-hour" },
+                { value: "24", label: "24-hour" },
+              ]}
+            />
+          </Row>
         )}
-
-        {/* Default Focus Timer Duration */}
-        {onDurationChange && (
-          <div className={`pt-4 border-t ${isLight ? "border-[#EBE4DC]" : "border-[#283040]"}`}>
-            <div className="flex items-center gap-2 mb-2.5">
-              <Clock size={15} className={isLight ? "text-[#C25E42]" : "text-[#C084FC]"} />
-              <label className="text-sm font-bold">
-                Default Focus Timer Duration
-              </label>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {DURATION_OPTIONS.map((opt) => {
-                const selected = focusMinutesSelected === opt.mins;
+        {onDurationChange && focusMinutesSelected !== undefined && (
+          <Row title="Default timer length" help="The length the focus timer starts with." stacked>
+            <div role="radiogroup" aria-label="Default timer length" className="flex flex-wrap gap-1.5">
+              {DURATIONS.map((d) => {
+                const active = focusMinutesSelected === d.mins;
                 return (
                   <button
-                    key={opt.mins}
+                    key={d.mins}
                     type="button"
-                    onClick={() => onDurationChange(opt.mins)}
-                    className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer flex items-center justify-between ${
-                      selected
-                        ? isLight
-                          ? "bg-[#FFF2ED] border-[#C25E42] text-[#C25E42] shadow-xs"
-                          : "bg-[#8B5CF6]/20 border-[#8B5CF6] text-[#C084FC] shadow-xs"
-                        : isLight
-                        ? "bg-[#FAF8F5] border-[#EBE4DC] text-[#4A433E] hover:border-[#C25E42]/50 hover:bg-white"
-                        : "bg-[#12161F] border-[#283040] text-slate-300 hover:border-[#8B5CF6]/40 hover:bg-[#191E28]"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onDurationChange(d.mins)}
+                    className={`h-9 rounded-lg border px-3 text-[13px] tabular transition-colors duration-150 ${
+                      active
+                        ? "border-accent/50 bg-accent-soft text-accent-text"
+                        : "border-line text-ink-2 hover:bg-well hover:text-ink"
                     }`}
                   >
-                    <span>{opt.label}</span>
-                    {selected && <CheckCircle2 size={14} className={isLight ? "text-[#C25E42]" : "text-[#C084FC]"} />}
+                    {d.label}
                   </button>
                 );
               })}
             </div>
-          </div>
+          </Row>
         )}
-      </section>
+      </Group>
 
-      {/* Section 2: Active Subjects Management */}
       {onAddSubject && onDeleteSubject && (
-        <section
-          aria-labelledby="subjects-heading"
-          className={`rounded-2xl border p-5 sm:p-6 space-y-4 ${
-            isLight ? "bg-[#FFFFFF] border-[#EBE4DC] shadow-xs" : "bg-[#191E28] border-[#283040]"
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            <BookOpen size={16} className={isLight ? "text-[#C25E42]" : "text-[#C084FC]"} />
-            <div>
-              <h2 id="subjects-heading" className="text-base sm:text-lg font-bold">
-                Enrolled Subjects ({subjects.length})
-              </h2>
-              <p className={`text-xs mt-0.5 ${isLight ? "text-[#82776E]" : "text-[#94A3B8]"}`}>
-                Your active syllabus courses, exam subjects, and study tracks.
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={handleCreateSubject} className="flex gap-2">
-            <input
-              type="text"
-              value={newSubjectInput}
-              onChange={(e) => setNewSubjectInput(e.target.value)}
-              placeholder="Add a subject (e.g., IGCSE Biology 0610, Pure Math, Chemistry)..."
-              aria-label="New subject name"
-              className={`flex-1 min-h-[42px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none transition ${
-                isLight
-                  ? "bg-[#FAF8F5] border-[#EBE4DC] text-[#1A1614] focus:border-[#C25E42] focus:bg-white"
-                  : "bg-[#12161F] border-[#283040] text-[#F1F3F8] focus:border-[#8B5CF6]"
-              }`}
-            />
-            <button
-              type="submit"
-              disabled={!newSubjectInput.trim()}
-              className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold text-white transition cursor-pointer flex items-center gap-1.5 shrink-0 shadow-xs active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${
-                isLight
-                  ? "bg-[#C25E42] hover:bg-[#B25136]"
-                  : "bg-[#8B5CF6] hover:bg-[#7C3AED]"
-              }`}
-            >
-              <Plus size={15} />
-              <span>Add Subject</span>
-            </button>
-          </form>
-
-          {subjects.length > 0 ? (
-            <div className="flex flex-wrap gap-2 pt-1">
-              {subjects.map((subj) => (
-                <span
-                  key={subj}
-                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
-                    isLight
-                      ? "bg-[#FAF8F5] border-[#EBE4DC] text-[#1A1614] hover:border-[#C25E42]/50"
-                      : "bg-[#12161F] border-[#283040] text-[#F1F3F8] hover:border-[#8B5CF6]/50"
-                  }`}
-                >
-                  <BookOpen size={12} className={isLight ? "text-[#C25E42]" : "text-[#C084FC]"} />
-                  <span>{subj}</span>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteSubject(subj)}
-                    aria-label={`Remove ${subj}`}
-                    className={`p-0.5 rounded-md hover:bg-black/10 cursor-pointer transition ${
-                      isLight ? "text-[#82776E] hover:text-rose-600" : "text-slate-400 hover:text-rose-400"
-                    }`}
+        <Group id="subjects" title="Subjects">
+          <div className="px-5 py-4">
+            <p className="text-sm font-medium text-ink">Your subjects</p>
+            <p className="mt-0.5 text-[13px] text-ink-3">Add the courses you are revising so papers and tasks can be grouped.</p>
+            <form onSubmit={addSubject} className="mt-3 flex gap-2">
+              <input
+                type="text"
+                value={newSubject}
+                onChange={(e) => setNewSubject(e.target.value)}
+                placeholder="For example, IGCSE Biology 0610"
+                aria-label="New subject name"
+                className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-well px-3 text-sm text-ink placeholder:text-ink-3 focus:border-accent"
+              />
+              <button
+                type="submit"
+                disabled={!newSubject.trim()}
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover disabled:opacity-40"
+              >
+                <Plus size={15} />
+                Add
+              </button>
+            </form>
+            {subjects.length > 0 ? (
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {subjects.map((s) => (
+                  <li
+                    key={s}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-well pl-3 pr-1.5 text-[13px] text-ink"
                   >
-                    <X size={13} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          ) : (
-            <div className={`p-4 rounded-xl border border-dashed text-center text-xs ${
-              isLight ? "border-[#EBE4DC] text-[#82776E]" : "border-[#283040] text-slate-400"
-            }`}>
-              No subjects enrolled yet. Add your subjects above to organize past papers and study tasks.
-            </div>
-          )}
-        </section>
+                    <BookOpen size={12} className="text-ink-3" />
+                    {s}
+                    <button
+                      type="button"
+                      onClick={() => onDeleteSubject(s)}
+                      aria-label={`Remove ${s}`}
+                      className="grid size-6 place-items-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink"
+                    >
+                      <X size={13} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-[13px] text-ink-3">No subjects yet.</p>
+            )}
+          </div>
+        </Group>
       )}
+
+      <Group id="account" title="Account">
+        {currentUser ? (
+          <Row
+            title={isGuest ? "Guest workspace" : accountName}
+            help={isGuest ? "Your data is saved in this browser only. Sign in to keep it across devices." : currentUser?.email}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {isGuest && onLogin && (
+                <button type="button" onClick={onLogin} className={ghostButton}>
+                  <LogIn size={14} />
+                  Sign in
+                </button>
+              )}
+              {onLogout && (
+                <button type="button" onClick={onLogout} className={ghostButton}>
+                  <LogOut size={14} />
+                  Sign out
+                </button>
+              )}
+            </div>
+          </Row>
+        ) : (
+          <Row title="You are not signed in" help="Sign in to keep your plan, exams and habits across devices.">
+            <div className="flex flex-wrap items-center gap-2">
+              {onGoogleLogin && (
+                <button type="button" onClick={onGoogleLogin} disabled={isGoogleLoading} className={ghostButton}>
+                  {isGoogleLoading ? "Opening Google" : "Continue with Google"}
+                </button>
+              )}
+              {onLogin && (
+                <button
+                  type="button"
+                  onClick={onLogin}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover"
+                >
+                  <LogIn size={14} />
+                  Sign in
+                </button>
+              )}
+            </div>
+          </Row>
+        )}
+      </Group>
+
+      <Group id="help" title="Help and privacy">
+        {[
+          onOpenUserGuide && { icon: HelpCircle, label: "How it works", help: "A short tour of every page.", run: onOpenUserGuide },
+          onOpenPrivacyPolicy && { icon: ShieldCheck, label: "Privacy policy", help: "What is stored and who processes it.", run: onOpenPrivacyPolicy },
+          onOpenDnsModal && { icon: Globe, label: "Domain and sign-in setup", help: "For the site owner: connect the domain and allow sign-in.", run: onOpenDnsModal },
+        ]
+          .filter(Boolean)
+          .map((item: any) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.run}
+                className="flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors duration-150 hover:bg-well"
+              >
+                <Icon size={16} className="shrink-0 text-ink-3" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-ink">{item.label}</span>
+                  <span className="block text-[13px] text-ink-3">{item.help}</span>
+                </span>
+                <ChevronRight size={15} className="shrink-0 text-ink-3" />
+              </button>
+            );
+          })}
+      </Group>
     </div>
   );
 }

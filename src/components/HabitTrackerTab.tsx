@@ -21,6 +21,9 @@ import {
 } from "lucide-react";
 import { HabitItem, HabitDayLog } from "../types";
 import HabitCompletionChart from "./HabitCompletionChart";
+import PageHeader from "./ui/PageHeader";
+import ConfirmDialog from "./ui/ConfirmDialog";
+import { isCloudAccount } from "../lib/account";
 
 interface HabitTrackerTabProps {
   habits: HabitItem[];
@@ -397,7 +400,7 @@ export default function HabitTrackerTab({
 
   const formattedAnchorDate = useMemo(() => {
     const d = startDate ? new Date(startDate + "T00:00:00") : new Date();
-    if (isNaN(d.getTime())) return "Starts Today";
+    if (isNaN(d.getTime())) return "Starts today";
     const month = d.toLocaleDateString("en-US", { month: "short" });
     return `Day 1: ${month} ${d.getDate()}`;
   }, [startDate]);
@@ -408,50 +411,32 @@ export default function HabitTrackerTab({
     return daysList.find((d) => d.dateStr === selectedDayStr) || daysList.find((d) => d.isToday) || daysList[0];
   }, [daysList, selectedDayStr]);
 
+  // Guests and local sandbox accounts keep their data on this device only.
+  const cloudSynced = isCloudAccount(currentUser);
+
   return (
-    <div className={`space-y-6 pb-12 ${isLight ? "text-[#18202B]" : "text-[#F1F3F8]"}`}>
+    <div className={`space-y-6 pb-12 ${isLight ? "text-ink" : "text-ink"}`}>
       {/* Header & Storage Status */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-inherit">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Habit Tracker</h1>
-          <p className={`text-xs sm:text-sm mt-1 ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
-            Build consistent daily revision routines, track completion rates, and log daily mood and sleep quality.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div
-            className={`px-3 py-1.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 ${
-              isLight
-                ? "bg-[#F6F7FA] border-[#E2E6EF] text-[#596474]"
-                : "bg-[#222938] border-[#283040] text-[#B7C0CF]"
-            }`}
-          >
-            {currentUser?.uid ? (
-              <>
-                <Cloud size={13} className="text-emerald-500" />
-                <span>{saveStatus === "saving" ? "Saving..." : "Synced to account"}</span>
-              </>
-            ) : (
-              <>
-                <HardDrive size={13} />
-                <span>{saveStatus === "saving" ? "Saving..." : "Saved on this device"}</span>
-              </>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowAddModal(true)}
-            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold text-white flex items-center gap-1.5 cursor-pointer shadow-md transition-all active:scale-95 ${
-              isLight ? "bg-[#C25E42] hover:bg-[#B25136] shadow-[#C25E42]/25" : "bg-[#6D5DF6] hover:bg-[#5B4BE8] shadow-purple-500/25"
-            }`}
-          >
-            <Plus size={15} />
-            <span>Add Habit</span>
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Habits"
+        description="Pick a few small routines, tick them off each day, and log your mood and sleep to see what helps."
+        actions={
+          <>
+            <span className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-[13px] text-ink-2">
+              {cloudSynced ? <Cloud size={14} /> : <HardDrive size={14} />}
+              {saveStatus === "saving" ? "Saving" : cloudSynced ? "Synced to your account" : "Saved on this device"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowAddModal(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover active:scale-[0.98]"
+            >
+              <Plus size={15} />
+              Add habit
+            </button>
+          </>
+        }
+      />
 
       {/* Undo Banner */}
       {undoSnapshot && (
@@ -460,8 +445,8 @@ export default function HabitTrackerTab({
           aria-label="Undo habit action"
           className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs ${
             isLight
-              ? "bg-[#FFFBEB] border-[#FDE68A] text-[#B45309]"
-              : "bg-[#F59E0B]/15 border-[#FBBF24]/30 text-[#FBBF24]"
+              ? "bg-warn-soft border-warn/50 text-warn-text"
+              : "bg-warn/15 border-warn/30 text-warn-text"
           }`}
         >
           <span>{undoSnapshot.label}.</span>
@@ -497,15 +482,15 @@ export default function HabitTrackerTab({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div
           className={`rounded-2xl border p-4 flex flex-col justify-between ${
-            isLight ? "bg-[#FFFFFF] border-[#E2E6EF]" : "bg-[#191E28] border-[#283040]"
+            isLight ? "bg-card border-line" : "bg-well border-line"
           }`}
         >
-          <span className={`text-xs font-medium ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
-            Period Goal
+          <span className={`text-xs font-medium ${isLight ? "text-ink-3" : "text-ink-2"}`}>
+            Period goal
           </span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-bold font-mono tabular-nums">{stats.totalPossible}</span>
-            <span className={`text-[11px] ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
+            <span className={`text-xs ${isLight ? "text-ink-3" : "text-ink-2"}`}>
               {habits.length} × {rangeDays}d
             </span>
           </div>
@@ -513,14 +498,14 @@ export default function HabitTrackerTab({
 
         <div
           className={`rounded-2xl border p-4 flex flex-col justify-between ${
-            isLight ? "bg-[#FFF7ED] border-[#FED7AA]" : "bg-[#6D5DF6]/15 border-[#6D5DF6]/35"
+            isLight ? "bg-well border-warn/30" : "bg-accent/15 border-accent/35"
           }`}
         >
-          <span className={`text-xs font-semibold ${isLight ? "text-[#C25E42]" : "text-[#A99BFF]"}`}>
+          <span className={`text-xs font-semibold ${isLight ? "text-accent-text" : "text-accent-text"}`}>
             Completed
           </span>
           <div className="mt-2 flex items-baseline justify-between">
-            <span className={`text-2xl font-bold font-mono tabular-nums ${isLight ? "text-[#C25E42]" : "text-[#A99BFF]"}`}>
+            <span className={`text-2xl font-bold font-mono tabular-nums ${isLight ? "text-accent-text" : "text-accent-text"}`}>
               {stats.completedCount}
             </span>
             <span className="text-xs font-mono font-semibold">{stats.completionRate}%</span>
@@ -529,31 +514,31 @@ export default function HabitTrackerTab({
 
         <div
           className={`rounded-2xl border p-4 flex flex-col justify-between ${
-            isLight ? "bg-[#FFFFFF] border-[#E2E6EF]" : "bg-[#191E28] border-[#283040]"
+            isLight ? "bg-card border-line" : "bg-well border-line"
           }`}
         >
-          <span className={`text-xs font-medium ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
+          <span className={`text-xs font-medium ${isLight ? "text-ink-3" : "text-ink-2"}`}>
             Remaining
           </span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-bold font-mono tabular-nums">{stats.remaining}</span>
-            <span className={`text-[11px] ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>checks left</span>
+            <span className={`text-xs ${isLight ? "text-ink-3" : "text-ink-2"}`}>ticks left</span>
           </div>
         </div>
 
         <div
           className={`rounded-2xl border p-4 flex flex-col justify-between ${
-            isLight ? "bg-[#FFFFFF] border-[#E2E6EF]" : "bg-[#191E28] border-[#283040]"
+            isLight ? "bg-card border-line" : "bg-well border-line"
           }`}
         >
-          <span className={`text-xs font-medium ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
-            Today&apos;s Progress
+          <span className={`text-xs font-medium ${isLight ? "text-ink-3" : "text-ink-2"}`}>
+            Today&apos;s progress
           </span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-bold font-mono tabular-nums">
               {stats.todayCompleted}/{stats.todayTotal}
             </span>
-            <span className={`text-[11px] ${isLight ? "text-[#15803D]" : "text-[#34D399]"}`}>
+            <span className={`text-xs ${isLight ? "text-ok-text" : "text-ok-text"}`}>
               today
             </span>
           </div>
@@ -563,7 +548,7 @@ export default function HabitTrackerTab({
       {/* 2. TOOLBAR: Period Controls, Date Navigation, View Switcher, Quick Actions */}
       <div
         className={`rounded-2xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${
-          isLight ? "bg-[#FFFFFF] border-[#E2E6EF]" : "bg-[#191E28] border-[#283040]"
+          isLight ? "bg-card border-line" : "bg-well border-line"
         }`}
       >
         {/* Left Controls */}
@@ -571,7 +556,7 @@ export default function HabitTrackerTab({
           {/* Day 1 Anchor Stepper */}
           <div
             className={`flex items-center border rounded-xl overflow-hidden ${
-              isLight ? "border-[#E2E6EF] bg-[#F6F7FA]" : "border-[#364054] bg-[#222938]"
+              isLight ? "border-line bg-well" : "border-line bg-raised"
             }`}
           >
             <button
@@ -579,12 +564,12 @@ export default function HabitTrackerTab({
               onClick={handlePrevDay}
               aria-label="Move start date back one day"
               title="Previous start day"
-              className="p-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+              className="p-2 hover:bg-black/5 dark:hover:bg-ink/5 transition-colors cursor-pointer"
             >
               <ChevronLeft size={15} />
             </button>
             <div className="px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5">
-              <Calendar size={13} className={isLight ? "text-[#C25E42]" : "text-[#A99BFF]"} />
+              <Calendar size={13} className={isLight ? "text-accent-text" : "text-accent-text"} />
               <span>{formattedAnchorDate}</span>
             </div>
             <button
@@ -592,7 +577,7 @@ export default function HabitTrackerTab({
               onClick={handleNextDay}
               aria-label="Move start date forward one day"
               title="Next start day"
-              className="p-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+              className="p-2 hover:bg-black/5 dark:hover:bg-ink/5 transition-colors cursor-pointer"
             >
               <ChevronRight size={15} />
             </button>
@@ -603,7 +588,7 @@ export default function HabitTrackerTab({
             role="group"
             aria-label="Tracking period length"
             className={`flex items-center border rounded-xl p-1 ${
-              isLight ? "bg-[#F0F2F7] border-[#E2E6EF]" : "bg-[#222938] border-[#364054]"
+              isLight ? "bg-well border-line" : "bg-raised border-line"
             }`}
           >
             {([7, 14, 21, 30] as const).map((r) => (
@@ -615,11 +600,11 @@ export default function HabitTrackerTab({
                 className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                   rangeDays === r
                     ? isLight
-                      ? "bg-[#FFFFFF] text-[#18202B] shadow-2xs"
-                      : "bg-[#191E28] text-[#F1F3F8] shadow-2xs"
+                      ? "bg-card text-ink shadow-2xs"
+                      : "bg-well text-ink shadow-2xs"
                     : isLight
-                    ? "text-[#596474] hover:text-[#18202B]"
-                    : "text-[#B7C0CF] hover:text-[#F1F3F8]"
+                    ? "text-ink-3 hover:text-ink"
+                    : "text-ink-2 hover:text-ink"
                 }`}
               >
                 {r} days
@@ -632,7 +617,7 @@ export default function HabitTrackerTab({
             role="group"
             aria-label="Habit layout view"
             className={`flex items-center border rounded-xl p-1 ${
-              isLight ? "bg-[#F0F2F7] border-[#E2E6EF]" : "bg-[#222938] border-[#364054]"
+              isLight ? "bg-well border-line" : "bg-raised border-line"
             }`}
           >
             <button
@@ -642,15 +627,15 @@ export default function HabitTrackerTab({
               className={`px-2.5 py-1 text-xs font-semibold rounded-lg flex items-center gap-1 transition-colors cursor-pointer ${
                 viewMode === "matrix"
                   ? isLight
-                    ? "bg-[#FFFFFF] text-[#18202B] shadow-2xs"
-                    : "bg-[#191E28] text-[#F1F3F8] shadow-2xs"
+                    ? "bg-card text-ink shadow-2xs"
+                    : "bg-well text-ink shadow-2xs"
                   : isLight
-                  ? "text-[#596474] hover:text-[#18202B]"
-                  : "text-[#B7C0CF] hover:text-[#F1F3F8]"
+                  ? "text-ink-3 hover:text-ink"
+                  : "text-ink-2 hover:text-ink"
               }`}
             >
               <Table2 size={13} />
-              <span>Grid View</span>
+              <span>Grid</span>
             </button>
             <button
               type="button"
@@ -659,15 +644,15 @@ export default function HabitTrackerTab({
               className={`px-2.5 py-1 text-xs font-semibold rounded-lg flex items-center gap-1 transition-colors cursor-pointer ${
                 viewMode === "daily"
                   ? isLight
-                    ? "bg-[#FFFFFF] text-[#18202B] shadow-2xs"
-                    : "bg-[#191E28] text-[#F1F3F8] shadow-2xs"
+                    ? "bg-card text-ink shadow-2xs"
+                    : "bg-well text-ink shadow-2xs"
                   : isLight
-                  ? "text-[#596474] hover:text-[#18202B]"
-                  : "text-[#B7C0CF] hover:text-[#F1F3F8]"
+                  ? "text-ink-3 hover:text-ink"
+                  : "text-ink-2 hover:text-ink"
               }`}
             >
               <LayoutList size={13} />
-              <span>Daily Checklist</span>
+              <span>Checklist</span>
             </button>
           </div>
         </div>
@@ -680,12 +665,12 @@ export default function HabitTrackerTab({
             disabled={habits.length === 0}
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
               isLight
-                ? "bg-[#F6F7FA] hover:bg-[#E8ECF4] border-[#E2E6EF] text-[#18202B]"
-                : "bg-[#222938] hover:bg-[#2A3244] border-[#364054] text-[#F1F3F8]"
+                ? "bg-well hover:bg-raised border-line text-ink"
+                : "bg-raised hover:bg-raised border-line text-ink"
             }`}
           >
-            <Check size={13} className="text-emerald-500" />
-            <span>Check Today</span>
+            <Check size={13} className="text-ok-text" />
+            <span>Tick all today</span>
           </button>
 
           <button
@@ -694,15 +679,15 @@ export default function HabitTrackerTab({
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors flex items-center gap-1.5 cursor-pointer ${
               startDate === todayStr
                 ? isLight
-                  ? "bg-[#FFF7ED] border-[#FED7AA] text-[#C25E42]"
-                  : "bg-[#6D5DF6]/20 border-[#6D5DF6]/40 text-[#A99BFF]"
+                  ? "bg-well border-warn/30 text-accent-text"
+                  : "bg-accent/20 border-accent/40 text-accent-text"
                 : isLight
-                ? "bg-[#F6F7FA] hover:bg-[#E8ECF4] border-[#E2E6EF] text-[#18202B]"
-                : "bg-[#222938] hover:bg-[#2A3244] border-[#364054] text-[#F1F3F8]"
+                ? "bg-well hover:bg-raised border-line text-ink"
+                : "bg-raised hover:bg-raised border-line text-ink"
             }`}
           >
             <RotateCcw size={13} />
-            <span>Start from Today</span>
+            <span>Start from today</span>
           </button>
 
           <button
@@ -710,11 +695,11 @@ export default function HabitTrackerTab({
             onClick={() => setShowClearConfirm(true)}
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
               isLight
-                ? "border-[#E2E6EF] text-[#596474] hover:text-[#BE123C] hover:border-[#FECDD3] hover:bg-[#FFF1F2]"
-                : "border-[#364054] text-[#B7C0CF] hover:text-[#FB7185] hover:border-rose-500/40 hover:bg-rose-500/10"
+                ? "border-line text-ink-3 hover:text-bad-text hover:border-bad/30 hover:bg-bad-soft"
+                : "border-line text-ink-2 hover:text-bad-text hover:border-bad/40 hover:bg-bad/10"
             }`}
           >
-            Clear Period
+            Clear period
           </button>
         </div>
       </div>
@@ -725,7 +710,7 @@ export default function HabitTrackerTab({
       {viewMode === "daily" && activeDayItem && (
         <div
           className={`rounded-2xl border p-5 space-y-5 ${
-            isLight ? "bg-[#FFFFFF] border-[#E2E6EF]" : "bg-[#191E28] border-[#283040]"
+            isLight ? "bg-card border-line" : "bg-well border-line"
           }`}
         >
           {/* Day Selector Strip */}
@@ -735,7 +720,7 @@ export default function HabitTrackerTab({
                 Day {activeDayItem.dayIndex}: {activeDayItem.dayOfWeek}, {activeDayItem.monthShort} {activeDayItem.dayNum}
                 {activeDayItem.isToday ? " (Today)" : ""}
               </h3>
-              <span className={`text-xs font-mono ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
+              <span className={`text-xs font-mono ${isLight ? "text-ink-3" : "text-ink-2"}`}>
                 Select any day below
               </span>
             </div>
@@ -752,18 +737,18 @@ export default function HabitTrackerTab({
                     className={`min-w-[52px] py-2 px-2 rounded-xl border text-center transition-colors shrink-0 cursor-pointer ${
                       isSelected
                         ? isLight
-                          ? "bg-[#C25E42] border-[#C25E42] text-white"
-                          : "bg-[#6D5DF6] border-[#6D5DF6] text-white"
+                          ? "bg-accent border-accent text-on-accent"
+                          : "bg-accent border-accent/50 text-on-accent"
                         : d.isToday
                         ? isLight
-                          ? "bg-[#FFF7ED] border-[#FED7AA] text-[#C25E42]"
-                          : "bg-[#6D5DF6]/15 border-[#6D5DF6]/40 text-[#A99BFF]"
+                          ? "bg-well border-warn/30 text-accent-text"
+                          : "bg-accent/15 border-accent/40 text-accent-text"
                         : isLight
-                        ? "bg-[#F6F7FA] border-[#E2E6EF] text-[#18202B]"
-                        : "bg-[#222938] border-[#364054] text-[#F1F3F8]"
+                        ? "bg-well border-line text-ink"
+                        : "bg-raised border-line text-ink"
                     }`}
                   >
-                    <span className="block text-[10px] opacity-80">{d.dayOfWeek}</span>
+                    <span className="block text-xs opacity-80">{d.dayOfWeek}</span>
                     <span className="block text-xs font-bold font-mono">{d.dayNum}</span>
                   </button>
                 );
@@ -779,7 +764,7 @@ export default function HabitTrackerTab({
                 <div
                   key={habit.id}
                   className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 ${
-                    isLight ? "bg-[#F6F7FA] border-[#E2E6EF]" : "bg-[#222938] border-[#364054]"
+                    isLight ? "bg-well border-line" : "bg-raised border-line"
                   }`}
                 >
                   <button
@@ -792,10 +777,10 @@ export default function HabitTrackerTab({
                     <span
                       className={`w-6 h-6 rounded-lg border flex items-center justify-center transition-colors shrink-0 ${
                         isChecked
-                          ? "text-white border-transparent"
+                          ? "text-ink border-transparent"
                           : isLight
-                          ? "bg-[#FFFFFF] border-[#CBD2E0]"
-                          : "bg-[#10131A] border-[#364054]"
+                          ? "bg-card border-line"
+                          : "bg-card border-line"
                       }`}
                       style={{ backgroundColor: isChecked ? habit.color || "#5F55C8" : undefined }}
                     >
@@ -813,8 +798,8 @@ export default function HabitTrackerTab({
                     aria-label={`Delete habit ${habit.name}`}
                     className={`p-2 rounded-lg cursor-pointer ${
                       isLight
-                        ? "text-[#596474] hover:text-[#BE123C] hover:bg-[#FFF1F2]"
-                        : "text-[#B7C0CF] hover:text-[#FB7185] hover:bg-rose-500/15"
+                        ? "text-ink-3 hover:text-bad-text hover:bg-bad-soft"
+                        : "text-ink-2 hover:text-bad-text hover:bg-bad/15"
                     }`}
                   >
                     <Trash2 size={15} />
@@ -836,11 +821,11 @@ export default function HabitTrackerTab({
                 })
               }
               className={`p-3.5 rounded-xl border flex items-center justify-between cursor-pointer ${
-                isLight ? "bg-[#F6F7FA] border-[#E2E6EF]" : "bg-[#222938] border-[#364054]"
+                isLight ? "bg-well border-line" : "bg-raised border-line"
               }`}
             >
               <span className="flex items-center gap-2 text-xs font-semibold">
-                <Smile size={16} className="text-amber-500" />
+                <Smile size={16} className="text-warn-text" />
                 <span>Mood Rating (1–10)</span>
               </span>
               <span className="font-mono text-xs font-bold">
@@ -860,11 +845,11 @@ export default function HabitTrackerTab({
                 })
               }
               className={`p-3.5 rounded-xl border flex items-center justify-between cursor-pointer ${
-                isLight ? "bg-[#F6F7FA] border-[#E2E6EF]" : "bg-[#222938] border-[#364054]"
+                isLight ? "bg-well border-line" : "bg-raised border-line"
               }`}
             >
               <span className="flex items-center gap-2 text-xs font-semibold">
-                <Moon size={16} className={isLight ? "text-[#C25E42]" : "text-[#A99BFF]"} />
+                <Moon size={16} className={isLight ? "text-accent-text" : "text-accent-text"} />
                 <span>Sleep Quality (1–10)</span>
               </span>
               <span className="font-mono text-xs font-bold">
@@ -883,19 +868,19 @@ export default function HabitTrackerTab({
       {viewMode === "matrix" && (
         <div
           className={`rounded-2xl border overflow-hidden ${
-            isLight ? "bg-[#FFFFFF] border-[#E2E6EF]" : "bg-[#191E28] border-[#283040]"
+            isLight ? "bg-card border-line" : "bg-well border-line"
           }`}
         >
           {/* Mobile Hint / Scroll Affordance Bar */}
           <div
             className={`px-4 py-2 border-b text-xs flex items-center justify-between gap-2 ${
               isLight
-                ? "bg-[#F6F7FA] border-[#E2E6EF] text-[#596474]"
-                : "bg-[#222938] border-[#283040] text-[#B7C0CF]"
+                ? "bg-well border-line text-ink-3"
+                : "bg-raised border-line text-ink-2"
             }`}
           >
-            <span>Tip: Click any cell to toggle completion for that date, or click Mood/Sleep to rate 1–10.</span>
-            <span className="font-mono text-[11px] shrink-0">Scroll table horizontally →</span>
+            <span>Click a box to tick or untick that day. Click Mood or Sleep to rate it from 1 to 10.</span>
+            <span className="font-mono text-xs shrink-0">Scroll sideways for more days</span>
           </div>
 
           <div className="overflow-x-auto max-w-full">
@@ -903,16 +888,16 @@ export default function HabitTrackerTab({
               <thead>
                 {/* Week Header */}
                 <tr
-                  className={`border-b text-[11px] font-bold uppercase tracking-wider ${
+                  className={`border-b text-xs font-bold uppercase tracking-wider ${
                     isLight
-                      ? "bg-[#F0F2F7] text-[#18202B] border-[#E2E6EF]"
-                      : "bg-[#10131A] text-[#F1F3F8] border-[#283040]"
+                      ? "bg-well text-ink border-line"
+                      : "bg-card text-ink border-line"
                   }`}
                 >
                   <th
                     scope="col"
                     className={`sticky left-0 z-20 px-4 py-2.5 min-w-[200px] md:min-w-[230px] border-r ${
-                      isLight ? "bg-[#F0F2F7] border-[#E2E6EF]" : "bg-[#10131A] border-[#283040]"
+                      isLight ? "bg-well border-line" : "bg-card border-line"
                     }`}
                   >
                     Habit
@@ -923,7 +908,7 @@ export default function HabitTrackerTab({
                       colSpan={w.count}
                       scope="colgroup"
                       className={`px-2 py-2.5 text-center border-r ${
-                        isLight ? "border-[#E2E6EF]" : "border-[#283040]"
+                        isLight ? "border-line" : "border-line"
                       }`}
                     >
                       Week {w.weekNum}
@@ -935,16 +920,16 @@ export default function HabitTrackerTab({
                 <tr
                   className={`border-b text-xs ${
                     isLight
-                      ? "bg-[#FFFFFF] text-[#18202B] border-[#E2E6EF]"
-                      : "bg-[#191E28] text-[#F1F3F8] border-[#283040]"
+                      ? "bg-card text-ink border-line"
+                      : "bg-well text-ink border-line"
                   }`}
                 >
                   <th
                     scope="col"
-                    className={`sticky left-0 z-20 px-4 py-2 border-r text-[11px] font-semibold ${
+                    className={`sticky left-0 z-20 px-4 py-2 border-r text-xs font-semibold ${
                       isLight
-                        ? "bg-[#FFFFFF] border-[#E2E6EF] text-[#596474]"
-                        : "bg-[#191E28] border-[#283040] text-[#B7C0CF]"
+                        ? "bg-card border-line text-ink-3"
+                        : "bg-well border-line text-ink-2"
                     }`}
                   >
                     Day &amp; Date
@@ -956,28 +941,28 @@ export default function HabitTrackerTab({
                       className={`px-1 py-2 text-center border-r min-w-[42px] ${
                         d.isToday
                           ? isLight
-                            ? "bg-[#F0EEFF] border-[#D8D3F8]"
-                            : "bg-[#6D5DF6]/20 border-[#6D5DF6]/40"
+                            ? "bg-well border-line"
+                            : "bg-accent/20 border-accent/40"
                           : isLight
-                          ? "border-[#E2E6EF]"
-                          : "border-[#283040]"
+                          ? "border-line"
+                          : "border-line"
                       }`}
                     >
                       <div className="flex flex-col items-center leading-tight">
-                        <span className={`text-[10px] font-medium ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
+                        <span className={`text-xs font-medium ${isLight ? "text-ink-3" : "text-ink-2"}`}>
                           {d.dayOfWeek}
                         </span>
                         <span
                           className={`text-xs font-bold font-mono mt-0.5 ${
-                            d.isToday ? (isLight ? "text-[#C25E42]" : "text-[#A99BFF]") : ""
+                            d.isToday ? (isLight ? "text-accent-text" : "text-accent-text") : ""
                           }`}
                         >
                           {d.dayNum}
                         </span>
                         {d.isToday && (
                           <span
-                            className={`mt-0.5 text-[9px] font-bold ${
-                              isLight ? "text-[#C25E42]" : "text-[#A99BFF]"
+                            className={`mt-0.5 text-xs font-bold ${
+                              isLight ? "text-accent-text" : "text-accent-text"
                             }`}
                           >
                             Today
@@ -998,8 +983,8 @@ export default function HabitTrackerTab({
                         <button
                           type="button"
                           onClick={() => setShowAddModal(true)}
-                          className={`px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer shadow-md transition-all ${
-                            isLight ? "bg-[#C25E42] hover:bg-[#B25136] shadow-[#C25E42]/25" : "bg-[#6D5DF6] hover:bg-[#5B4BE8] shadow-purple-500/25"
+                          className={`px-4 py-2 rounded-xl text-xs font-semibold text-ink cursor-pointer shadow-md transition ${
+                            isLight ? "bg-accent hover:bg-accent-hover shadow-sm/25" : "bg-accent hover:bg-accent-hover shadow-black/10"
                           }`}
                         >
                           Add Your First Habit
@@ -1013,15 +998,15 @@ export default function HabitTrackerTab({
                       key={habit.id}
                       className={`border-b transition-colors group ${
                         isLight
-                          ? "hover:bg-[#F6F7FA]/70 border-[#E2E6EF]"
-                          : "hover:bg-[#222938]/50 border-[#283040]"
+                          ? "hover:bg-well/70 border-line"
+                          : "hover:bg-raised/50 border-line"
                       }`}
                     >
                       {/* Sticky Habit Name Column */}
                       <th
                         scope="row"
                         className={`sticky left-0 z-10 px-4 py-2.5 border-r font-medium ${
-                          isLight ? "bg-[#FFFFFF] border-[#E2E6EF]" : "bg-[#191E28] border-[#283040]"
+                          isLight ? "bg-card border-line" : "bg-well border-line"
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -1038,8 +1023,8 @@ export default function HabitTrackerTab({
                             title="Delete habit"
                             className={`p-1.5 rounded-lg opacity-70 group-hover:opacity-100 transition-colors cursor-pointer shrink-0 ${
                               isLight
-                                ? "text-[#596474] hover:text-[#BE123C] hover:bg-[#FFF1F2]"
-                                : "text-[#B7C0CF] hover:text-[#FB7185] hover:bg-rose-500/15"
+                                ? "text-ink-3 hover:text-bad-text hover:bg-bad-soft"
+                                : "text-ink-2 hover:text-bad-text hover:bg-bad/15"
                             }`}
                           >
                             <Trash2 size={13} />
@@ -1056,11 +1041,11 @@ export default function HabitTrackerTab({
                             className={`p-1 text-center border-r ${
                               d.isToday
                                 ? isLight
-                                  ? "bg-[#F0EEFF]/40 border-[#D8D3F8]"
-                                  : "bg-[#6D5DF6]/10 border-[#6D5DF6]/30"
+                                  ? "bg-well/40 border-line"
+                                  : "bg-accent/10 border-accent/30"
                                 : isLight
-                                ? "border-[#E2E6EF]"
-                                : "border-[#283040]"
+                                ? "border-line"
+                                : "border-line"
                             }`}
                           >
                             <button
@@ -1070,12 +1055,12 @@ export default function HabitTrackerTab({
                                 isChecked ? "Completed" : "Not completed"
                               }`}
                               aria-pressed={isChecked}
-                              className={`w-8 h-8 rounded-lg mx-auto flex items-center justify-center transition-all cursor-pointer border ${
+                              className={`w-8 h-8 rounded-lg mx-auto flex items-center justify-center transition cursor-pointer border ${
                                 isChecked
-                                  ? "text-white border-transparent shadow-2xs"
+                                  ? "text-ink border-transparent shadow-2xs"
                                   : isLight
-                                  ? "bg-[#F6F7FA] hover:bg-[#E8ECF4] border-[#CBD2E0]"
-                                  : "bg-[#222938] hover:bg-[#2A3244] border-[#364054]"
+                                  ? "bg-well hover:bg-raised border-line"
+                                  : "bg-raised hover:bg-raised border-line"
                               }`}
                               style={{
                                 backgroundColor: isChecked ? habit.color || "#5F55C8" : undefined
@@ -1093,22 +1078,22 @@ export default function HabitTrackerTab({
                 {/* MOOD RATING ROW (1-10) */}
                 <tr
                   className={`border-b text-xs ${
-                    isLight ? "bg-[#F6F7FA]/60 border-[#E2E6EF]" : "bg-[#10131A]/40 border-[#283040]"
+                    isLight ? "bg-well/60 border-line" : "bg-card/40 border-line"
                   }`}
                 >
                   <th
                     scope="row"
                     className={`sticky left-0 z-10 px-4 py-2.5 border-r font-semibold ${
-                      isLight ? "bg-[#F6F7FA] border-[#E2E6EF]" : "bg-[#191E28] border-[#283040]"
+                      isLight ? "bg-well border-line" : "bg-well border-line"
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="flex items-center gap-2">
-                        <Smile size={14} className="text-amber-500" />
+                        <Smile size={14} className="text-warn-text" />
                         <span>Mood (1–10)</span>
                       </span>
-                      <span className={`text-[10px] font-normal ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
-                        Click cell
+                      <span className={`text-xs font-normal ${isLight ? "text-ink-3" : "text-ink-2"}`}>
+                        Click a day
                       </span>
                     </div>
                   </th>
@@ -1118,7 +1103,7 @@ export default function HabitTrackerTab({
                       <td
                         key={d.dateStr}
                         className={`p-1 text-center border-r ${
-                          isLight ? "border-[#E2E6EF]" : "border-[#283040]"
+                          isLight ? "border-line" : "border-line"
                         }`}
                       >
                         <button
@@ -1136,11 +1121,11 @@ export default function HabitTrackerTab({
                           className={`w-8 h-7 rounded-md mx-auto font-mono text-xs font-bold flex items-center justify-center transition-colors cursor-pointer ${
                             moodVal !== undefined
                               ? isLight
-                                ? "bg-amber-100 text-amber-900 border border-amber-300"
-                                : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                ? "bg-warn-soft text-warn-text border border-warn/30"
+                                : "bg-warn/20 text-warn-text border border-warn/40"
                               : isLight
-                              ? "text-[#768295] hover:bg-[#E8ECF4]"
-                              : "text-[#8592A6] hover:bg-[#222938]"
+                              ? "text-ink-3 hover:bg-raised"
+                              : "text-ink-3 hover:bg-raised"
                           }`}
                         >
                           {moodVal !== undefined ? moodVal : "–"}
@@ -1153,22 +1138,22 @@ export default function HabitTrackerTab({
                 {/* SLEEP QUALITY ROW (1-10) */}
                 <tr
                   className={`text-xs ${
-                    isLight ? "bg-[#F6F7FA]/60 border-[#E2E6EF]" : "bg-[#10131A]/40 border-[#283040]"
+                    isLight ? "bg-well/60 border-line" : "bg-card/40 border-line"
                   }`}
                 >
                   <th
                     scope="row"
                     className={`sticky left-0 z-10 px-4 py-2.5 border-r font-semibold ${
-                      isLight ? "bg-[#F6F7FA] border-[#E2E6EF]" : "bg-[#191E28] border-[#283040]"
+                      isLight ? "bg-well border-line" : "bg-well border-line"
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="flex items-center gap-2">
-                        <Moon size={14} className={isLight ? "text-[#C25E42]" : "text-[#A99BFF]"} />
+                        <Moon size={14} className={isLight ? "text-accent-text" : "text-accent-text"} />
                         <span>Sleep (1–10)</span>
                       </span>
-                      <span className={`text-[10px] font-normal ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
-                        Click cell
+                      <span className={`text-xs font-normal ${isLight ? "text-ink-3" : "text-ink-2"}`}>
+                        Click a day
                       </span>
                     </div>
                   </th>
@@ -1178,7 +1163,7 @@ export default function HabitTrackerTab({
                       <td
                         key={d.dateStr}
                         className={`p-1 text-center border-r ${
-                          isLight ? "border-[#E2E6EF]" : "border-[#283040]"
+                          isLight ? "border-line" : "border-line"
                         }`}
                       >
                         <button
@@ -1196,11 +1181,11 @@ export default function HabitTrackerTab({
                           className={`w-8 h-7 rounded-md mx-auto font-mono text-xs font-bold flex items-center justify-center transition-colors cursor-pointer ${
                             sleepVal !== undefined
                               ? isLight
-                                ? "bg-[#FFF7ED] text-[#C25E42] border border-[#FED7AA]"
-                                : "bg-[#6D5DF6]/25 text-[#A99BFF] border border-[#6D5DF6]/40"
+                                ? "bg-well text-accent-text border border-warn/30"
+                                : "bg-accent/25 text-accent-text border border-accent/40"
                               : isLight
-                              ? "text-[#768295] hover:bg-[#E8ECF4]"
-                              : "text-[#8592A6] hover:bg-[#222938]"
+                              ? "text-ink-3 hover:bg-raised"
+                              : "text-ink-3 hover:bg-raised"
                           }`}
                         >
                           {sleepVal !== undefined ? sleepVal : "–"}
@@ -1228,16 +1213,16 @@ export default function HabitTrackerTab({
           <div
             className={`w-full max-w-md rounded-2xl border p-6 space-y-4 shadow-xl ${
               isLight
-                ? "bg-[#FFFFFF] border-[#E2E6EF] text-[#18202B]"
-                : "bg-[#191E28] border-[#364054] text-[#F1F3F8]"
+                ? "bg-card border-line text-ink"
+                : "bg-well border-line text-ink"
             }`}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 id="rating-modal-title" className="text-base font-bold">
-                  {ratingModal.type === "mood" ? "Rate Daily Mood" : "Rate Sleep Quality"} — {ratingModal.dayLabel}
+                  {ratingModal.type === "mood" ? "Rate your mood" : "Rate your sleep"} — {ratingModal.dayLabel}
                 </h3>
-                <p className={`text-xs mt-1 ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
+                <p className={`text-xs mt-1 ${isLight ? "text-ink-3" : "text-ink-2"}`}>
                   {ratingModal.type === "mood"
                     ? "Scale: 1 = Very low energy/stressed · 10 = Focused & positive"
                     : "Scale: 1 = Very poor rest · 10 = Fully rested (8+ hours)"}
@@ -1266,11 +1251,11 @@ export default function HabitTrackerTab({
                     className={`py-2.5 rounded-xl font-mono text-sm font-bold border transition-colors cursor-pointer ${
                       isSelected
                         ? isLight
-                          ? "bg-[#5F55C8] border-[#5F55C8] text-white"
-                          : "bg-[#6D5DF6] border-[#6D5DF6] text-white"
+                          ? "bg-accent border-accent/50 text-on-accent"
+                          : "bg-accent border-accent/50 text-on-accent"
                         : isLight
-                        ? "bg-[#F6F7FA] hover:bg-[#E8ECF4] border-[#CBD2E0] text-[#18202B]"
-                        : "bg-[#222938] hover:bg-[#2A3244] border-[#364054] text-[#F1F3F8]"
+                        ? "bg-well hover:bg-raised border-line text-ink"
+                        : "bg-raised hover:bg-raised border-line text-ink"
                     }`}
                   >
                     {val}
@@ -1284,7 +1269,7 @@ export default function HabitTrackerTab({
                 type="button"
                 onClick={() => handleSetRating(ratingModal.type, ratingModal.dateStr, undefined)}
                 className={`text-xs font-medium cursor-pointer ${
-                  isLight ? "text-[#BE123C] hover:underline" : "text-[#FB7185] hover:underline"
+                  isLight ? "text-bad-text hover:underline" : "text-bad-text hover:underline"
                 }`}
               >
                 Clear rating
@@ -1293,7 +1278,7 @@ export default function HabitTrackerTab({
                 type="button"
                 onClick={() => setRatingModal(null)}
                 className={`px-4 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
-                  isLight ? "border-[#CBD2E0] text-[#596474]" : "border-[#364054] text-[#B7C0CF]"
+                  isLight ? "border-line text-ink-3" : "border-line text-ink-2"
                 }`}
               >
                 Cancel
@@ -1316,13 +1301,13 @@ export default function HabitTrackerTab({
           <div
             className={`w-full max-w-md rounded-2xl border p-6 space-y-5 shadow-xl ${
               isLight
-                ? "bg-[#FFFFFF] border-[#E2E6EF] text-[#18202B]"
-                : "bg-[#191E28] border-[#364054] text-[#F1F3F8]"
+                ? "bg-card border-line text-ink"
+                : "bg-well border-line text-ink"
             }`}
           >
             <div className="flex items-center justify-between">
               <h3 id="add-habit-modal-title" className="text-lg font-bold">
-                Add Daily Habit
+                Add a habit
               </h3>
               <button
                 type="button"
@@ -1337,7 +1322,7 @@ export default function HabitTrackerTab({
             <form onSubmit={handleAddHabit} className="space-y-4">
               <div>
                 <label htmlFor="new-habit-name" className="text-xs font-semibold block mb-1.5">
-                  Habit Name *
+                  Habit name
                 </label>
                 <input
                   id="new-habit-name"
@@ -1345,11 +1330,11 @@ export default function HabitTrackerTab({
                   required
                   value={newHabitName}
                   onChange={(e) => setNewHabitName(e.target.value)}
-                  placeholder="e.g., Solve 1 Past Paper"
+                  placeholder="For example: Solve one past paper"
                   className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none ${
                     isLight
-                      ? "bg-[#F6F7FA] border-[#CBD2E0] text-[#18202B] focus:bg-[#FFFFFF] focus:border-[#5F55C8]"
-                      : "bg-[#10131A] border-[#364054] text-[#F1F3F8] focus:border-[#A99BFF]"
+                      ? "bg-well border-line text-ink focus:bg-card focus:border-accent/50"
+                      : "bg-card border-line text-ink focus:border-accent/30"
                   }`}
                 />
               </div>
@@ -1366,11 +1351,11 @@ export default function HabitTrackerTab({
                       className={`w-9 h-9 rounded-lg border flex items-center justify-center text-base cursor-pointer ${
                         newHabitEmoji === em
                           ? isLight
-                            ? "bg-[#F0EEFF] border-[#5F55C8]"
-                            : "bg-[#6D5DF6]/25 border-[#A99BFF]"
+                            ? "bg-well border-accent/50"
+                            : "bg-accent/25 border-accent/30"
                           : isLight
-                          ? "bg-[#F6F7FA] border-[#E2E6EF]"
-                          : "bg-[#222938] border-[#364054]"
+                          ? "bg-well border-line"
+                          : "bg-raised border-line"
                       }`}
                     >
                       {em}
@@ -1380,7 +1365,7 @@ export default function HabitTrackerTab({
               </div>
 
               <div>
-                <label className="text-xs font-semibold block mb-1.5">Checkmark Color</label>
+                <label className="text-xs font-semibold block mb-1.5">Tick color</label>
                 <div className="flex flex-wrap gap-2">
                   {colorOptions.map((c) => (
                     <button
@@ -1391,11 +1376,11 @@ export default function HabitTrackerTab({
                       className={`px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer ${
                         newHabitColor === c.hex
                           ? isLight
-                            ? "bg-[#18202B] text-white border-[#18202B]"
-                            : "bg-[#F1F3F8] text-[#10131A] border-[#F1F3F8]"
+                            ? "bg-ink text-canvas border-line"
+                            : "bg-well text-ink border-line"
                           : isLight
-                          ? "bg-[#F6F7FA] border-[#CBD2E0]"
-                          : "bg-[#222938] border-[#364054]"
+                          ? "bg-well border-line"
+                          : "bg-raised border-line"
                       }`}
                     >
                       <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: c.hex }} />
@@ -1415,11 +1400,11 @@ export default function HabitTrackerTab({
                 </button>
                 <button
                   type="submit"
-                  className={`px-5 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer ${
-                    isLight ? "bg-[#5F55C8] hover:bg-[#4E45B0]" : "bg-[#6D5DF6] hover:bg-[#5B4BE8]"
+                  className={`px-5 py-2 rounded-xl text-xs font-semibold text-ink cursor-pointer ${
+                    isLight ? "bg-accent hover:bg-accent-hover" : "bg-accent hover:bg-accent-hover"
                   }`}
                 >
-                  Save Habit
+                  Save habit
                 </button>
               </div>
             </form>
@@ -1427,91 +1412,25 @@ export default function HabitTrackerTab({
         </div>
       )}
 
-      {/* =========================================================================
-          MODAL: CONFIRM DELETE HABIT
-      ========================================================================= */}
-      {habitPendingDelete && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-habit-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-        >
-          <div
-            className={`w-full max-w-md rounded-2xl border p-6 space-y-4 shadow-xl ${
-              isLight
-                ? "bg-[#FFFFFF] border-[#E2E6EF] text-[#18202B]"
-                : "bg-[#191E28] border-[#364054] text-[#F1F3F8]"
-            }`}
-          >
-            <h3 id="delete-habit-title" className="text-base font-bold">
-              Delete &ldquo;{habitPendingDelete.name}&rdquo;?
-            </h3>
-            <p className={`text-xs leading-relaxed ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
-              This habit row will be removed from your tracker. You can click Undo right after deleting if you change your mind.
-            </p>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setHabitPendingDelete(null)}
-                className="px-4 py-2 rounded-xl border border-inherit text-xs font-semibold cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteHabit}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
-              >
-                Delete Habit
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={!!habitPendingDelete}
+        title={`Delete “${habitPendingDelete?.name ?? ""}”?`}
+        message="This habit and its ticks will be removed from your tracker. You can undo it right after."
+        confirmLabel="Delete habit"
+        tone="danger"
+        onConfirm={handleConfirmDeleteHabit}
+        onCancel={() => setHabitPendingDelete(null)}
+      />
 
-      {/* =========================================================================
-          MODAL: CONFIRM CLEAR PERIOD CHECKS
-      ========================================================================= */}
-      {showClearConfirm && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="clear-period-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-        >
-          <div
-            className={`w-full max-w-md rounded-2xl border p-6 space-y-4 shadow-xl ${
-              isLight
-                ? "bg-[#FFFFFF] border-[#E2E6EF] text-[#18202B]"
-                : "bg-[#191E28] border-[#364054] text-[#F1F3F8]"
-            }`}
-          >
-            <h3 id="clear-period-title" className="text-base font-bold">
-              Clear checkmarks for this {rangeDays}-day period?
-            </h3>
-            <p className={`text-xs leading-relaxed ${isLight ? "text-[#596474]" : "text-[#B7C0CF]"}`}>
-              Your habit list will stay intact, and all checkmarks in the visible {rangeDays}-day window will be reset. You can undo this immediately after clearing.
-            </p>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowClearConfirm(false)}
-                className="px-4 py-2 rounded-xl border border-inherit text-xs font-semibold cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleClearData}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
-              >
-                Clear Checkmarks
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={showClearConfirm}
+        title={`Clear ticks for this ${rangeDays}-day period?`}
+        message="Your habits stay. Every tick in the visible window is reset. You can undo it right after."
+        confirmLabel="Clear ticks"
+        tone="danger"
+        onConfirm={handleClearData}
+        onCancel={() => setShowClearConfirm(false)}
+      />
     </div>
   );
 }

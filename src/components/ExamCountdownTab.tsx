@@ -32,6 +32,8 @@ import {
 import { User } from "firebase/auth";
 import { ExamItem, FriendItem, FriendLeaderboardEntry, FriendRequestItem } from "../types";
 import { saveUserExams, saveUserFriendsData } from "../lib/classroom";
+import PageHeader from "./ui/PageHeader";
+import ConfirmDialog from "./ui/ConfirmDialog";
 import { 
   sendRealFriendRequest, 
   acceptRealFriendRequest, 
@@ -82,14 +84,14 @@ export interface ExamUrgencyStyle {
 }
 
 export const URGENCY_TIERS_LEGEND = [
-  { id: "critical", label: "< 24h", name: "Critical", dot: "bg-[#F43F5E]", lightDot: "bg-[#F43F5E]", darkDot: "bg-[#F43F5E]", lightBadge: "bg-[#FFF1F2] text-[#BE123C] border-[#FDA4AF]", darkBadge: "bg-[#F43F5E]/15 text-[#FDA4AF] border-[#F43F5E]/30" },
-  { id: "very-urgent", label: "1–2d", name: "Urgent", dot: "bg-[#FB7185]", lightDot: "bg-[#FB7185]", darkDot: "bg-[#FB7185]", lightBadge: "bg-[#FFF5F5] text-[#B91C1C] border-[#FCA5A5]", darkBadge: "bg-[#FB7185]/15 text-[#FECDD3] border-[#FB7185]/30" },
-  { id: "high-urgency", label: "3–4d", name: "High", dot: "bg-[#F97316]", lightDot: "bg-[#F97316]", darkDot: "bg-[#F97316]", lightBadge: "bg-[#FFF7ED] text-[#C2410C] border-[#FDBA74]", darkBadge: "bg-[#F97316]/15 text-[#FED7AA] border-[#F97316]/30" },
-  { id: "this-week", label: "5–7d", name: "This Week", dot: "bg-[#FBBF24]", lightDot: "bg-[#FBBF24]", darkDot: "bg-[#FBBF24]", lightBadge: "bg-[#FFFBEB] text-[#B45309] border-[#FCD34D]", darkBadge: "bg-[#FBBF24]/15 text-[#FDE68A] border-[#FBBF24]/30" },
-  { id: "next-week", label: "8–14d", name: "Next Week", dot: "bg-[#C25E42]", lightDot: "bg-[#C25E42]", darkDot: "bg-[#8B5CF6]", lightBadge: "bg-[#FFF2ED] text-[#C25E42] border-[#F0D5CC]", darkBadge: "bg-[#8B5CF6]/15 text-[#C084FC] border-[#8B5CF6]/30" },
-  { id: "on-track", label: "15–21d", name: "On Track", dot: "bg-[#10B981]", lightDot: "bg-[#10B981]", darkDot: "bg-[#6366F1]", lightBadge: "bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]", darkBadge: "bg-[#6366F1]/15 text-[#A5B4FC] border-[#6366F1]/30" },
-  { id: "horizon", label: "22–35d", name: "Horizon", dot: "bg-[#16A34A]", lightDot: "bg-[#16A34A]", darkDot: "bg-[#06B6D4]", lightBadge: "bg-[#F0FDF4] text-[#166534] border-[#BBF7D0]", darkBadge: "bg-[#06B6D4]/15 text-[#67E8F9] border-[#06B6D4]/30" },
-  { id: "distant", label: "> 35d", name: "Distant", dot: "bg-[#78716C]", lightDot: "bg-[#78716C]", darkDot: "bg-[#38BDF8]", lightBadge: "bg-[#F5F4F0] text-[#57534E] border-[#E2DFD8]", darkBadge: "bg-[#38BDF8]/15 text-[#BAE6FD] border-[#38BDF8]/30" }
+  { id: "critical", label: "< 24h", name: "Critical", dot: "bg-bad", lightDot: "bg-bad", darkDot: "bg-bad", lightBadge: "bg-bad-soft text-bad-text border-bad/30", darkBadge: "bg-bad/15 text-bad-text border-bad/30" },
+  { id: "very-urgent", label: "1–2d", name: "Urgent", dot: "bg-bad", lightDot: "bg-bad", darkDot: "bg-bad", lightBadge: "bg-bad-soft text-bad-text border-bad/30", darkBadge: "bg-bad/15 text-bad-text border-bad/30" },
+  { id: "high-urgency", label: "3–4d", name: "High", dot: "bg-warn", lightDot: "bg-warn", darkDot: "bg-warn", lightBadge: "bg-well text-accent-text border-warn/50", darkBadge: "bg-warn/15 text-warn-text border-warn/30" },
+  { id: "this-week", label: "5–7d", name: "This Week", dot: "bg-warn", lightDot: "bg-warn", darkDot: "bg-warn", lightBadge: "bg-warn-soft text-warn-text border-warn/50", darkBadge: "bg-warn/15 text-warn-text border-warn/30" },
+  { id: "next-week", label: "8–14d", name: "Next Week", dot: "bg-accent", lightDot: "bg-accent", darkDot: "bg-accent", lightBadge: "bg-accent-soft text-accent-text border-accent/30", darkBadge: "bg-accent/15 text-accent-text border-accent/30" },
+  { id: "on-track", label: "15–21d", name: "On Track", dot: "bg-ok", lightDot: "bg-ok", darkDot: "bg-accent", lightBadge: "bg-ok-soft text-ok-text border-ok/30", darkBadge: "bg-accent/15 text-accent-text border-accent/30" },
+  { id: "horizon", label: "22–35d", name: "Horizon", dot: "bg-ok", lightDot: "bg-ok", darkDot: "bg-info", lightBadge: "bg-ok-soft text-ok-text border-ok/30", darkBadge: "bg-info/15 text-info-text border-info/30" },
+  { id: "distant", label: "> 35d", name: "Distant", dot: "bg-raised", lightDot: "bg-raised", darkDot: "bg-info", lightBadge: "bg-well text-ink-2 border-line", darkBadge: "bg-info/15 text-info-text border-info/30" }
 ];
 
 export const getExamUrgencyTheme = (
@@ -106,120 +108,120 @@ export const getExamUrgencyTheme = (
           tierName: "Lavender",
           badgeLabel: countdown.isPast ? "Completed" : `${countdown.days}d left`,
           badgeClasses: isLight 
-            ? "bg-[#FFF2ED] text-[#C25E42] border border-[#F0D5CC]" 
-            : "bg-[#8B5CF6]/20 text-[#C084FC] border border-[#8B5CF6]/40 shadow-[0_0_10px_rgba(139,92,246,0.25)]",
-          cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
-          borderColor: isLight ? "border-[#F0D5CC] ring-1 ring-[#C25E42]/20" : "border-[#8B5CF6]/45 ring-1 ring-[#8B5CF6]/25",
-          glowShadow: isLight ? "shadow-[0_8px_25px_rgba(194,94,66,0.08)]" : "shadow-[0_8px_30px_rgba(139,92,246,0.22)]",
-          titleColor: isLight ? "text-[#1A1614]" : "text-white",
-          subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-          pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-          pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-          digitColor: isLight ? "text-[#1A1614]" : "text-white",
-          unitColor: isLight ? "text-[#7A6E65]" : "text-[#C4B5FD]",
-          dotColor: isLight ? "bg-[#C25E42]" : "bg-[#8B5CF6]"
+            ? "bg-accent-soft text-accent-text border border-accent/30" 
+            : "bg-accent/20 text-accent-text border border-accent/40 shadow-sm",
+          cardBg: isLight ? "bg-card/95" : "bg-card/95",
+          borderColor: isLight ? "border-accent/30 ring-1 ring-accent/20" : "border-accent/45 ring-1 ring-accent/25",
+          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          titleColor: isLight ? "text-ink" : "text-ink",
+          subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+          pillBg: isLight ? "bg-well" : "bg-well",
+          pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+          digitColor: isLight ? "text-ink" : "text-ink",
+          unitColor: isLight ? "text-ink-3" : "text-ink-2",
+          dotColor: isLight ? "bg-accent" : "bg-accent"
         };
       case "sky":
         return {
           tierId: "sky",
           tierName: "Sky",
           badgeLabel: countdown.isPast ? "Completed" : `${countdown.days}d left`,
-          badgeClasses: isLight ? "bg-[#E0F2FE] text-[#0369A1] border border-[#BAE6FD]" : "bg-[#38BDF8]/20 text-[#BAE6FD] border border-[#38BDF8]/40 shadow-[0_0_10px_rgba(56,189,248,0.25)]",
-          cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
-          borderColor: isLight ? "border-[#BAE6FD] ring-1 ring-[#0284C7]/20" : "border-[#38BDF8]/40 ring-1 ring-[#0284C7]/25",
-          glowShadow: isLight ? "shadow-[0_8px_25px_rgba(2,132,199,0.08)]" : "shadow-[0_8px_30px_rgba(56,189,248,0.22)]",
-          titleColor: isLight ? "text-[#1A1614]" : "text-white",
-          subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-          pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-          pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-          digitColor: isLight ? "text-[#1A1614]" : "text-white",
-          unitColor: isLight ? "text-[#7A6E65]" : "text-[#7DD3FC]",
-          dotColor: "bg-[#38BDF8]"
+          badgeClasses: isLight ? "bg-raised text-info-text border border-info/30" : "bg-info/20 text-info-text border border-info/40 shadow-sm",
+          cardBg: isLight ? "bg-card/95" : "bg-card/95",
+          borderColor: isLight ? "border-info/30 ring-1 ring-info/20" : "border-info/40 ring-1 ring-info/25",
+          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          titleColor: isLight ? "text-ink" : "text-ink",
+          subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+          pillBg: isLight ? "bg-well" : "bg-well",
+          pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+          digitColor: isLight ? "text-ink" : "text-ink",
+          unitColor: isLight ? "text-ink-3" : "text-info-text",
+          dotColor: "bg-info"
         };
       case "mint":
         return {
           tierId: "mint",
           tierName: "Mint",
           badgeLabel: countdown.isPast ? "Completed" : `${countdown.days}d left`,
-          badgeClasses: isLight ? "bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]" : "bg-emerald-500/20 text-[#A7F3D0] border border-emerald-400/40 shadow-[0_0_10px_rgba(16,185,129,0.25)]",
-          cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
-          borderColor: isLight ? "border-[#A7F3D0] ring-1 ring-[#10B981]/20" : "border-emerald-500/40 ring-1 ring-[#10B981]/25",
-          glowShadow: isLight ? "shadow-[0_8px_25px_rgba(16,185,129,0.08)]" : "shadow-[0_8px_30px_rgba(16,185,129,0.22)]",
-          titleColor: isLight ? "text-[#1A1614]" : "text-white",
-          subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-          pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-          pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-          digitColor: isLight ? "text-[#1A1614]" : "text-white",
-          unitColor: isLight ? "text-[#7A6E65]" : "text-[#6EE7B7]",
-          dotColor: "bg-[#34D399]"
+          badgeClasses: isLight ? "bg-ok-soft text-ok-text border border-ok/30" : "bg-ok/20 text-ok-text border border-ok/40 shadow-sm",
+          cardBg: isLight ? "bg-card/95" : "bg-card/95",
+          borderColor: isLight ? "border-ok/30 ring-1 ring-ok/20" : "border-ok/40 ring-1 ring-ok/25",
+          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          titleColor: isLight ? "text-ink" : "text-ink",
+          subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+          pillBg: isLight ? "bg-well" : "bg-well",
+          pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+          digitColor: isLight ? "text-ink" : "text-ink",
+          unitColor: isLight ? "text-ink-3" : "text-ok-text",
+          dotColor: "bg-ok"
         };
       case "sunset":
         return {
           tierId: "sunset",
           tierName: "Sunset",
           badgeLabel: countdown.isPast ? "Completed" : `${countdown.days}d left`,
-          badgeClasses: isLight ? "bg-[#FFEDD5] text-[#C2410C] border border-[#FED7AA]" : "bg-orange-500/20 text-[#FED7AA] border border-orange-400/40 shadow-[0_0_10px_rgba(251,146,60,0.25)]",
-          cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
-          borderColor: isLight ? "border-[#FED7AA] ring-1 ring-[#FB923C]/20" : "border-[#FB923C]/40 ring-1 ring-[#FB923C]/25",
-          glowShadow: isLight ? "shadow-[0_8px_25px_rgba(251,146,60,0.08)]" : "shadow-[0_8px_30px_rgba(251,146,60,0.22)]",
-          titleColor: isLight ? "text-[#1A1614]" : "text-white",
-          subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-          pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-          pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-          digitColor: isLight ? "text-[#1A1614]" : "text-white",
-          unitColor: isLight ? "text-[#7A6E65]" : "text-[#FDBA74]",
-          dotColor: "bg-[#FB923C]"
+          badgeClasses: isLight ? "bg-raised text-accent-text border border-warn/30" : "bg-warn/20 text-warn-text border border-warn/40 shadow-sm",
+          cardBg: isLight ? "bg-card/95" : "bg-card/95",
+          borderColor: isLight ? "border-warn/30 ring-1 ring-warn/20" : "border-warn/40 ring-1 ring-warn/25",
+          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          titleColor: isLight ? "text-ink" : "text-ink",
+          subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+          pillBg: isLight ? "bg-well" : "bg-well",
+          pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+          digitColor: isLight ? "text-ink" : "text-ink",
+          unitColor: isLight ? "text-ink-3" : "text-warn-text",
+          dotColor: "bg-warn"
         };
       case "golden":
         return {
           tierId: "golden",
           tierName: "Golden",
           badgeLabel: countdown.isPast ? "Completed" : `${countdown.days}d left`,
-          badgeClasses: isLight ? "bg-[#FEF9C3] text-[#A16207] border border-[#FEF08A]" : "bg-yellow-500/20 text-[#FEF08A] border border-yellow-400/40 shadow-[0_0_10px_rgba(250,204,21,0.25)]",
-          cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
-          borderColor: isLight ? "border-[#FEF08A] ring-1 ring-[#FACC15]/20" : "border-[#FACC15]/40 ring-1 ring-[#FACC15]/25",
-          glowShadow: isLight ? "shadow-[0_8px_25px_rgba(250,204,21,0.08)]" : "shadow-[0_8px_30px_rgba(250,204,21,0.22)]",
-          titleColor: isLight ? "text-[#1A1614]" : "text-white",
-          subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-          pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-          pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-          digitColor: isLight ? "text-[#1A1614]" : "text-white",
-          unitColor: isLight ? "text-[#7A6E65]" : "text-[#FDE047]",
-          dotColor: "bg-[#FACC15]"
+          badgeClasses: isLight ? "bg-warn-soft text-warn-text border border-warn/50" : "bg-warn/20 text-warn-text border border-warn/40 shadow-sm",
+          cardBg: isLight ? "bg-card/95" : "bg-card/95",
+          borderColor: isLight ? "border-warn/50 ring-1 ring-warn/20" : "border-warn/40 ring-1 ring-warn/25",
+          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          titleColor: isLight ? "text-ink" : "text-ink",
+          subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+          pillBg: isLight ? "bg-well" : "bg-well",
+          pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+          digitColor: isLight ? "text-ink" : "text-ink",
+          unitColor: isLight ? "text-ink-3" : "text-warn-text",
+          dotColor: "bg-warn"
         };
       case "coral":
         return {
           tierId: "coral",
           tierName: "Coral",
           badgeLabel: countdown.isPast ? "Completed" : `${countdown.days}d left`,
-          badgeClasses: isLight ? "bg-[#FFE4E6] text-[#BE123C] border border-[#FECDD3]" : "bg-rose-500/20 text-[#FECDD3] border border-rose-400/40 shadow-[0_0_10px_rgba(251,113,133,0.25)]",
-          cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
-          borderColor: isLight ? "border-[#FECDD3] ring-1 ring-[#FB7185]/20" : "border-[#FB7185]/40 ring-1 ring-[#FB7185]/25",
-          glowShadow: isLight ? "shadow-[0_8px_25px_rgba(251,113,133,0.08)]" : "shadow-[0_8px_30px_rgba(251,113,133,0.22)]",
-          titleColor: isLight ? "text-[#1A1614]" : "text-white",
-          subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-          pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-          pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-          digitColor: isLight ? "text-[#1A1614]" : "text-white",
-          unitColor: isLight ? "text-[#7A6E65]" : "text-[#FDA4AF]",
-          dotColor: "bg-[#FB7185]"
+          badgeClasses: isLight ? "bg-bad-soft text-bad-text border border-bad/30" : "bg-bad/20 text-bad-text border border-bad/40 shadow-sm",
+          cardBg: isLight ? "bg-card/95" : "bg-card/95",
+          borderColor: isLight ? "border-bad/30 ring-1 ring-bad/20" : "border-bad/40 ring-1 ring-bad/25",
+          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          titleColor: isLight ? "text-ink" : "text-ink",
+          subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+          pillBg: isLight ? "bg-well" : "bg-well",
+          pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+          digitColor: isLight ? "text-ink" : "text-ink",
+          unitColor: isLight ? "text-ink-3" : "text-bad-text",
+          dotColor: "bg-bad"
         };
       case "slate":
         return {
           tierId: "slate",
           tierName: "Slate",
           badgeLabel: countdown.isPast ? "Completed" : `${countdown.days}d left`,
-          badgeClasses: isLight ? "bg-[#F1F5F9] text-[#334155] border border-[#CBD5E1]" : "bg-slate-500/20 text-[#E2E8F0] border border-slate-400/40",
-          cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
-          borderColor: isLight ? "border-[#CBD5E1] ring-1 ring-[#94A3B8]/20" : "border-[#94A3B8]/30 ring-1 ring-[#94A3B8]/15",
-          glowShadow: isLight ? "shadow-[0_8px_25px_rgba(148,163,184,0.08)]" : "shadow-[0_8px_20px_rgba(148,163,184,0.15)]",
-          titleColor: isLight ? "text-[#1A1614]" : "text-white",
-          subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-          pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-          pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-          digitColor: isLight ? "text-[#1A1614]" : "text-white",
-          unitColor: isLight ? "text-[#7A6E65]" : "text-[#CBD5E1]",
-          dotColor: "bg-[#94A3B8]"
+          badgeClasses: isLight ? "bg-well text-ink-2 border border-line" : "bg-raised/20 text-ink-2 border border-line/40",
+          cardBg: isLight ? "bg-card/95" : "bg-card/95",
+          borderColor: isLight ? "border-line ring-1 ring-line-strong/20" : "border-line/30 ring-1 ring-line-strong/15",
+          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          titleColor: isLight ? "text-ink" : "text-ink",
+          subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+          pillBg: isLight ? "bg-well" : "bg-well",
+          pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+          digitColor: isLight ? "text-ink" : "text-ink",
+          unitColor: isLight ? "text-ink-3" : "text-ink-2",
+          dotColor: "bg-raised"
         };
     }
   }
@@ -231,18 +233,18 @@ export const getExamUrgencyTheme = (
       tierName: "Completed",
       badgeLabel: "Exam Completed",
       badgeClasses: isLight 
-        ? "bg-[#EAE5DC] text-[#66615B] border border-[#DDD6CB]" 
-        : "bg-white/5 text-[#94A3B8] border border-white/10",
-      cardBg: isLight ? "bg-white/80 opacity-80" : "bg-[#101322]/60 opacity-60 hover:opacity-90 transition-opacity",
-      borderColor: isLight ? "border-[#E7E2D9]" : "border-white/[0.08]",
+        ? "bg-raised text-ink-3 border border-line" 
+        : "bg-ink/5 text-ink-3 border border-ink/10",
+      cardBg: isLight ? "bg-card/80 opacity-80" : "bg-card/60 opacity-60 hover:opacity-90 transition-opacity",
+      borderColor: isLight ? "border-line" : "border-ink/[0.08]",
       glowShadow: "shadow-none",
-      titleColor: isLight ? "text-[#66615B]" : "text-slate-300",
-      subtitleColor: isLight ? "text-[#8A847C]" : "text-slate-500",
-      pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]/60",
-      pillBorder: isLight ? "border-[#E2DCD3]" : "border-white/5",
-      digitColor: isLight ? "text-[#66615B]" : "text-slate-400",
-      unitColor: isLight ? "text-[#9E988F]" : "text-slate-500",
-      dotColor: isLight ? "bg-[#9E988F]" : "bg-[#475569]"
+      titleColor: isLight ? "text-ink-3" : "text-ink-2",
+      subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+      pillBg: isLight ? "bg-well" : "bg-well/60",
+      pillBorder: isLight ? "border-line" : "border-ink/5",
+      digitColor: isLight ? "text-ink-3" : "text-ink-3",
+      unitColor: isLight ? "text-ink-3" : "text-ink-3",
+      dotColor: isLight ? "bg-raised" : "bg-raised"
     };
   }
 
@@ -256,22 +258,22 @@ export const getExamUrgencyTheme = (
       tierName: "< 24 Hours",
       badgeLabel: `Critical • ${timeLabel}`,
       badgeClasses: isLight
-        ? "bg-[#FFF1F2] text-[#BE123C] border border-[#FDA4AF] shadow-xs animate-pulse"
-        : "bg-[#F43F5E]/20 text-[#FDA4AF] border border-[#F43F5E]/40 shadow-[0_0_12px_rgba(244,63,94,0.35)] animate-pulse",
-      cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
+        ? "bg-bad-soft text-bad-text border border-bad/30 shadow-xs animate-pulse"
+        : "bg-bad/20 text-bad-text border border-bad/40 shadow-sm animate-pulse",
+      cardBg: isLight ? "bg-card/95" : "bg-card/95",
       borderColor: isLight 
-        ? "border-[#FDA4AF] ring-1 ring-[#F43F5E]/30" 
-        : "border-[#F43F5E]/50 ring-1 ring-[#F43F5E]/30",
+        ? "border-bad/30 ring-1 ring-bad/30" 
+        : "border-bad/50 ring-1 ring-bad/30",
       glowShadow: isLight 
-        ? "shadow-[0_8px_25px_rgba(244,63,94,0.10)]" 
-        : "shadow-[0_8px_30px_rgba(244,63,94,0.22)]",
-      titleColor: isLight ? "text-[#1A1614]" : "text-white",
-      subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-      pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-      pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-      digitColor: isLight ? "text-[#1A1614]" : "text-white",
-      unitColor: isLight ? "text-[#7A6E65]" : "text-[#FDA4AF]",
-      dotColor: "bg-[#F43F5E]"
+        ? "shadow-md" 
+        : "shadow-md",
+      titleColor: isLight ? "text-ink" : "text-ink",
+      subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+      pillBg: isLight ? "bg-well" : "bg-well",
+      pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+      digitColor: isLight ? "text-ink" : "text-ink",
+      unitColor: isLight ? "text-ink-3" : "text-bad-text",
+      dotColor: "bg-bad"
     };
   }
 
@@ -282,22 +284,22 @@ export const getExamUrgencyTheme = (
       tierName: "1–2 Days",
       badgeLabel: `Urgent • ${days} ${days === 1 ? "day" : "days"} left`,
       badgeClasses: isLight
-        ? "bg-[#FFF5F5] text-[#B91C1C] border border-[#FCA5A5] shadow-xs"
-        : "bg-[#FB7185]/20 text-[#FECDD3] border border-[#FB7185]/40 shadow-[0_0_10px_rgba(251,113,133,0.25)]",
-      cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
+        ? "bg-bad-soft text-bad-text border border-bad/30 shadow-xs"
+        : "bg-bad/20 text-bad-text border border-bad/40 shadow-sm",
+      cardBg: isLight ? "bg-card/95" : "bg-card/95",
       borderColor: isLight 
-        ? "border-[#FCA5A5] ring-1 ring-[#FB7185]/25" 
-        : "border-[#FB7185]/40 ring-1 ring-[#FB7185]/20",
+        ? "border-bad/30 ring-1 ring-bad/25" 
+        : "border-bad/40 ring-1 ring-bad/20",
       glowShadow: isLight 
-        ? "shadow-[0_8px_25px_rgba(251,113,133,0.08)]" 
-        : "shadow-[0_8px_25px_rgba(251,113,133,0.18)]",
-      titleColor: isLight ? "text-[#1A1614]" : "text-white",
-      subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-      pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-      pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-      digitColor: isLight ? "text-[#1A1614]" : "text-white",
-      unitColor: isLight ? "text-[#7A6E65]" : "text-[#FECDD3]",
-      dotColor: "bg-[#FB7185]"
+        ? "shadow-md" 
+        : "shadow-md",
+      titleColor: isLight ? "text-ink" : "text-ink",
+      subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+      pillBg: isLight ? "bg-well" : "bg-well",
+      pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+      digitColor: isLight ? "text-ink" : "text-ink",
+      unitColor: isLight ? "text-ink-3" : "text-bad-text",
+      dotColor: "bg-bad"
     };
   }
 
@@ -308,22 +310,22 @@ export const getExamUrgencyTheme = (
       tierName: "3–4 Days",
       badgeLabel: `Approaching • ${days} days left`,
       badgeClasses: isLight
-        ? "bg-[#FFF7ED] text-[#C2410C] border border-[#FDBA74] shadow-xs"
-        : "bg-[#F97316]/20 text-[#FED7AA] border border-[#F97316]/40 shadow-[0_0_10px_rgba(249,115,22,0.25)]",
-      cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
+        ? "bg-well text-accent-text border border-warn/50 shadow-xs"
+        : "bg-warn/20 text-warn-text border border-warn/40 shadow-sm",
+      cardBg: isLight ? "bg-card/95" : "bg-card/95",
       borderColor: isLight 
-        ? "border-[#FDBA74] ring-1 ring-[#F97316]/25" 
-        : "border-[#F97316]/40 ring-1 ring-[#F97316]/20",
+        ? "border-warn/50 ring-1 ring-warn/25" 
+        : "border-warn/40 ring-1 ring-warn/20",
       glowShadow: isLight 
-        ? "shadow-[0_8px_25px_rgba(249,115,22,0.08)]" 
-        : "shadow-[0_8px_25px_rgba(249,115,22,0.16)]",
-      titleColor: isLight ? "text-[#1A1614]" : "text-white",
-      subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-      pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-      pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-      digitColor: isLight ? "text-[#1A1614]" : "text-white",
-      unitColor: isLight ? "text-[#7A6E65]" : "text-[#FED7AA]",
-      dotColor: "bg-[#F97316]"
+        ? "shadow-md" 
+        : "shadow-md",
+      titleColor: isLight ? "text-ink" : "text-ink",
+      subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+      pillBg: isLight ? "bg-well" : "bg-well",
+      pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+      digitColor: isLight ? "text-ink" : "text-ink",
+      unitColor: isLight ? "text-ink-3" : "text-warn-text",
+      dotColor: "bg-warn"
     };
   }
 
@@ -334,22 +336,22 @@ export const getExamUrgencyTheme = (
       tierName: "5–7 Days",
       badgeLabel: `This Week • ${days} days left`,
       badgeClasses: isLight
-        ? "bg-[#FFFBEB] text-[#B45309] border border-[#FCD34D] shadow-xs"
-        : "bg-[#FBBF24]/20 text-[#FDE68A] border border-[#FBBF24]/40 shadow-[0_0_10px_rgba(251,191,36,0.2)]",
-      cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
+        ? "bg-warn-soft text-warn-text border border-warn/50 shadow-xs"
+        : "bg-warn/20 text-warn-text border border-warn/40 shadow-sm",
+      cardBg: isLight ? "bg-card/95" : "bg-card/95",
       borderColor: isLight 
-        ? "border-[#FCD34D] ring-1 ring-[#FBBF24]/25" 
-        : "border-[#FBBF24]/40 ring-1 ring-[#FBBF24]/20",
+        ? "border-warn/50 ring-1 ring-warn/25" 
+        : "border-warn/40 ring-1 ring-warn/20",
       glowShadow: isLight 
-        ? "shadow-[0_8px_25px_rgba(251,191,36,0.08)]" 
-        : "shadow-[0_8px_25px_rgba(251,191,36,0.15)]",
-      titleColor: isLight ? "text-[#1A1614]" : "text-white",
-      subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-      pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-      pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-      digitColor: isLight ? "text-[#1A1614]" : "text-white",
-      unitColor: isLight ? "text-[#7A6E65]" : "text-[#FDE68A]",
-      dotColor: "bg-[#FBBF24]"
+        ? "shadow-md" 
+        : "shadow-md",
+      titleColor: isLight ? "text-ink" : "text-ink",
+      subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+      pillBg: isLight ? "bg-well" : "bg-well",
+      pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+      digitColor: isLight ? "text-ink" : "text-ink",
+      unitColor: isLight ? "text-ink-3" : "text-warn-text",
+      dotColor: "bg-warn"
     };
   }
 
@@ -360,22 +362,22 @@ export const getExamUrgencyTheme = (
       tierName: "8–14 Days",
       badgeLabel: `Next Week • ${days} days left`,
       badgeClasses: isLight
-        ? "bg-[#FFF2ED] text-[#C25E42] border border-[#F0D5CC] shadow-xs"
-        : "bg-[#8B5CF6]/20 text-[#C084FC] border border-[#8B5CF6]/40 shadow-[0_0_12px_rgba(139,92,246,0.25)]",
-      cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
+        ? "bg-accent-soft text-accent-text border border-accent/30 shadow-xs"
+        : "bg-accent/20 text-accent-text border border-accent/40 shadow-sm",
+      cardBg: isLight ? "bg-card/95" : "bg-card/95",
       borderColor: isLight 
-        ? "border-[#F0D5CC] ring-1 ring-[#C25E42]/25" 
-        : "border-[#8B5CF6]/45 ring-1 ring-[#8B5CF6]/25",
+        ? "border-accent/30 ring-1 ring-accent/25" 
+        : "border-accent/45 ring-1 ring-accent/25",
       glowShadow: isLight 
-        ? "shadow-[0_8px_25px_rgba(194,94,66,0.08)]" 
-        : "shadow-[0_8px_30px_rgba(139,92,246,0.22)]",
-      titleColor: isLight ? "text-[#1A1614]" : "text-white",
-      subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-      pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-      pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-      digitColor: isLight ? "text-[#1A1614]" : "text-white",
-      unitColor: isLight ? "text-[#7A6E65]" : "text-[#C084FC]",
-      dotColor: isLight ? "bg-[#C25E42]" : "bg-[#8B5CF6]"
+        ? "shadow-md" 
+        : "shadow-md",
+      titleColor: isLight ? "text-ink" : "text-ink",
+      subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+      pillBg: isLight ? "bg-well" : "bg-well",
+      pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+      digitColor: isLight ? "text-ink" : "text-ink",
+      unitColor: isLight ? "text-ink-3" : "text-accent-text",
+      dotColor: isLight ? "bg-accent" : "bg-accent"
     };
   }
 
@@ -386,22 +388,22 @@ export const getExamUrgencyTheme = (
       tierName: "15–21 Days",
       badgeLabel: `On Track • ${days} days left`,
       badgeClasses: isLight
-        ? "bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] shadow-xs"
-        : "bg-[#6366F1]/20 text-[#A5B4FC] border border-[#6366F1]/40 shadow-[0_0_10px_rgba(99,102,241,0.2)]",
-      cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
+        ? "bg-ok-soft text-ok-text border border-ok/30 shadow-xs"
+        : "bg-accent/20 text-accent-text border border-accent/40 shadow-sm",
+      cardBg: isLight ? "bg-card/95" : "bg-card/95",
       borderColor: isLight 
-        ? "border-[#A7F3D0] ring-1 ring-[#10B981]/25" 
-        : "border-[#6366F1]/40 ring-1 ring-[#6366F1]/20",
+        ? "border-ok/30 ring-1 ring-ok/25" 
+        : "border-accent/40 ring-1 ring-accent/20",
       glowShadow: isLight 
-        ? "shadow-[0_8px_25px_rgba(16,185,129,0.08)]" 
-        : "shadow-[0_8px_25px_rgba(99,102,241,0.18)]",
-      titleColor: isLight ? "text-[#1A1614]" : "text-white",
-      subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-      pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-      pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-      digitColor: isLight ? "text-[#1A1614]" : "text-white",
-      unitColor: isLight ? "text-[#7A6E65]" : "text-[#A5B4FC]",
-      dotColor: isLight ? "bg-[#10B981]" : "bg-[#6366F1]"
+        ? "shadow-md" 
+        : "shadow-md",
+      titleColor: isLight ? "text-ink" : "text-ink",
+      subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+      pillBg: isLight ? "bg-well" : "bg-well",
+      pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+      digitColor: isLight ? "text-ink" : "text-ink",
+      unitColor: isLight ? "text-ink-3" : "text-accent-text",
+      dotColor: isLight ? "bg-ok" : "bg-accent"
     };
   }
 
@@ -412,22 +414,22 @@ export const getExamUrgencyTheme = (
       tierName: "22–35 Days",
       badgeLabel: `Horizon • ${days} days left`,
       badgeClasses: isLight
-        ? "bg-[#F0FDF4] text-[#166534] border border-[#BBF7D0] shadow-xs"
-        : "bg-[#06B6D4]/20 text-[#67E8F9] border border-[#06B6D4]/40 shadow-[0_0_10px_rgba(6,182,212,0.18)]",
-      cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
+        ? "bg-ok-soft text-ok-text border border-ok/30 shadow-xs"
+        : "bg-info/20 text-info-text border border-info/40 shadow-sm",
+      cardBg: isLight ? "bg-card/95" : "bg-card/95",
       borderColor: isLight 
-        ? "border-[#BBF7D0] ring-1 ring-[#16A34A]/20" 
-        : "border-[#06B6D4]/35 ring-1 ring-[#06B6D4]/15",
+        ? "border-ok/30 ring-1 ring-ok/20" 
+        : "border-info/35 ring-1 ring-info/15",
       glowShadow: isLight 
-        ? "shadow-[0_8px_25px_rgba(22,163,74,0.08)]" 
-        : "shadow-[0_8px_25px_rgba(6,182,212,0.15)]",
-      titleColor: isLight ? "text-[#1A1614]" : "text-white",
-      subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-      pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-      pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-      digitColor: isLight ? "text-[#1A1614]" : "text-white",
-      unitColor: isLight ? "text-[#7A6E65]" : "text-[#67E8F9]",
-      dotColor: isLight ? "bg-[#16A34A]" : "bg-[#06B6D4]"
+        ? "shadow-md" 
+        : "shadow-md",
+      titleColor: isLight ? "text-ink" : "text-ink",
+      subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+      pillBg: isLight ? "bg-well" : "bg-well",
+      pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+      digitColor: isLight ? "text-ink" : "text-ink",
+      unitColor: isLight ? "text-ink-3" : "text-info-text",
+      dotColor: isLight ? "bg-ok" : "bg-info"
     };
   }
 
@@ -437,22 +439,22 @@ export const getExamUrgencyTheme = (
     tierName: "> 35 Days",
     badgeLabel: `Distant • ${days} days left`,
     badgeClasses: isLight
-      ? "bg-[#F5F4F0] text-[#57534E] border border-[#E2DFD8] shadow-xs"
-      : "bg-[#38BDF8]/15 text-[#BAE6FD] border border-[#38BDF8]/30",
-    cardBg: isLight ? "bg-white/95" : "bg-[#101322]/95",
+      ? "bg-well text-ink-2 border border-line shadow-xs"
+      : "bg-info/15 text-info-text border border-info/30",
+    cardBg: isLight ? "bg-card/95" : "bg-card/95",
     borderColor: isLight 
-      ? "border-[#E5E0D8] ring-1 ring-[#78716C]/20" 
-      : "border-[#38BDF8]/30 ring-1 ring-[#38BDF8]/15",
+      ? "border-line ring-1 ring-line-strong/20" 
+      : "border-info/30 ring-1 ring-info/15",
     glowShadow: isLight 
-      ? "shadow-[0_8px_25px_rgba(120,113,108,0.06)]" 
-      : "shadow-[0_8px_20px_rgba(56,189,248,0.12)]",
-    titleColor: isLight ? "text-[#1A1614]" : "text-white",
-    subtitleColor: isLight ? "text-[#7A6E65]" : "text-slate-400",
-    pillBg: isLight ? "bg-[#FAF7F3]" : "bg-[#161A2B]",
-    pillBorder: isLight ? "border-[#EBE4DC]" : "border-white/[0.08]",
-    digitColor: isLight ? "text-[#1A1614]" : "text-white",
-    unitColor: isLight ? "text-[#7A6E65]" : "text-[#BAE6FD]",
-    dotColor: isLight ? "bg-[#78716C]" : "bg-[#38BDF8]"
+      ? "shadow-md" 
+      : "shadow-md",
+    titleColor: isLight ? "text-ink" : "text-ink",
+    subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
+    pillBg: isLight ? "bg-well" : "bg-well",
+    pillBorder: isLight ? "border-line" : "border-ink/[0.08]",
+    digitColor: isLight ? "text-ink" : "text-ink",
+    unitColor: isLight ? "text-ink-3" : "text-info-text",
+    dotColor: isLight ? "bg-raised" : "bg-info"
   };
 };
 
@@ -490,6 +492,11 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
 
   // Modal states
   const [isAddExamOpen, setIsAddExamOpen] = useState(false);
+  const [pendingDeleteExamId, setPendingDeleteExamId] = useState<string | null>(null);
+  const [examFormError, setExamFormError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isAddExamOpen) setExamFormError(null);
+  }, [isAddExamOpen]);
   const [editingExamId, setEditingExamId] = useState<string | null>(null);
   const [showFriendBanner, setShowFriendBanner] = useState(true);
   const [isChangingUsername, setIsChangingUsername] = useState(false);
@@ -611,10 +618,14 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
   // Delete an exam
   const handleDeleteExam = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (window.confirm("Remove this exam countdown?")) {
-      const updated = exams.filter(ex => ex.id !== id);
-      persistExams(updated);
+    setPendingDeleteExamId(id);
+  };
+
+  const confirmDeleteExam = () => {
+    if (pendingDeleteExamId) {
+      persistExams(exams.filter(ex => ex.id !== pendingDeleteExamId));
     }
+    setPendingDeleteExamId(null);
   };
 
   // Open Edit Exam
@@ -645,7 +656,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
   const handleSubmitExamForm = (e: React.FormEvent) => {
     e.preventDefault();
     if (!examForm.title.trim() || !examForm.examDate) {
-      alert("Please provide an exam name and date.");
+      setExamFormError("Add an exam name and a date.");
       return;
     }
 
@@ -928,178 +939,124 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
   }, [friends, friendUsername, currentUser, totalFocusMinutes, userStreak]);
 
   return (
-    <div className={`p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6 ${
-      isLight ? "text-[#1D1D1B]" : "text-[#FAF8F5]"
-    }`}>
-      
+    <div className="space-y-6">
       {/* =========================================================================
-          TOP ACTION BAR & HEADER (MATCHING SCREENSHOT 1 & SCREENSHOT 2)
+          Page header and toolbar
       ========================================================================= */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-2">
-        {/* Title / Student Humor Tagline */}
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-2xl sm:text-3xl font-black font-sans tracking-tight">
-              {activeSubView === "exams" ? "Definitely not stressing. Definitely." : "Friends & Study Circle"}
-            </h2>
-          </div>
-          <p className={`text-xs sm:text-sm font-sans mt-0.5 ${isLight ? "text-[#77736B]" : "text-[#B8AFA6]"}`}>
-            {activeSubView === "exams"
-              ? "Live countdown clocks, urgency color-mapping & exam season timeline"
-              : "Study together, log weekly focus minutes, and compare friendly leaderboards"}
-          </p>
-        </div>
+      <PageHeader
+        title={activeSubView === "exams" ? "Exams" : "Friends"}
+        description={
+          activeSubView === "exams"
+            ? "A countdown to every paper, with the closest first."
+            : "Study together, log weekly focus minutes and compare on a friendly leaderboard."
+        }
+        actions={
+          <>
+            <div role="tablist" aria-label="Exams or friends" className="inline-flex rounded-xl border border-line bg-well p-0.5">
+              {(
+                [
+                  { id: "exams", label: "My exams", Icon: CalendarClock, count: exams.length },
+                  { id: "friends", label: "Friends", Icon: Users, count: friends.length },
+                ] as const
+              ).map(({ id, label, Icon, count }) => {
+                const active = activeSubView === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setActiveSubView(id)}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] border px-3.5 text-[13px] font-medium transition-colors duration-150 ${
+                      active ? "border-line-strong bg-raised text-ink" : "border-transparent text-ink-3 hover:text-ink-2"
+                    }`}
+                  >
+                    <Icon size={14} />
+                    {label}
+                    {count > 0 && <span className="tabular text-xs text-ink-3">{count}</span>}
+                    {id === "friends" && pendingRequests.length > 0 && (
+                      <span
+                        className="grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-xs font-medium text-on-accent"
+                        title={`${pendingRequests.length} pending friend request${pendingRequests.length > 1 ? "s" : ""}`}
+                      >
+                        {pendingRequests.length}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
 
-        {/* Toolbar Controls */}
-        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
-          {/* Subview Switcher: My Exams vs Friends */}
-          <div className={`p-1 rounded-2xl border flex items-center shadow-2xs ${
-            isLight ? "bg-[#FFFFFF] border-[#E8D7C9]" : "bg-[#140E26] border-[#2C1F4A]"
-          }`}>
-            <button
-              onClick={() => setActiveSubView("exams")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                activeSubView === "exams"
-                  ? isLight
-                    ? "bg-[#C25E42] text-white shadow-2xs"
-                    : "bg-[#8B5CF6] text-white shadow-xs"
-                  : isLight
-                    ? "text-[#77736B] hover:text-[#1D1D1B]"
-                    : "text-[#C4B5FD] hover:text-[#FAF8F5]"
-              }`}
-            >
-              <CalendarClock size={14} />
-              <span>My Exams</span>
-              {exams.length > 0 && (
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-                  activeSubView === "exams" ? "bg-white/20 text-white" : "bg-black/10 dark:bg-white/10"
-                }`}>
-                  {exams.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveSubView("friends")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                activeSubView === "friends"
-                  ? isLight
-                    ? "bg-[#C25E42] text-white shadow-2xs"
-                    : "bg-[#8B5CF6] text-white shadow-xs"
-                  : isLight
-                    ? "text-[#77736B] hover:text-[#1D1D1B]"
-                    : "text-[#C4B5FD] hover:text-[#FAF8F5]"
-              }`}
-            >
-              <Users size={14} />
-              <span>Friends</span>
-              {friends.length > 0 && (
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-                  activeSubView === "friends" ? "bg-white/20 text-white" : "bg-black/10 dark:bg-white/10"
-                }`}>
-                  {friends.length}
-                </span>
-              )}
-              {pendingRequests.length > 0 && (
-                <span 
-                  className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-500 text-white animate-pulse"
-                  title={`${pendingRequests.length} pending friend request${pendingRequests.length > 1 ? "s" : ""}`}
-                >
-                  {pendingRequests.length}
-                </span>
-              )}
-            </button>
-          </div>
-
-          {/* If on Exams view: Add Exam & Add Friend buttons */}
-          {activeSubView === "exams" && (
-            <>
-              {/* Filter Dropdown */}
-              <div className="relative">
+            {activeSubView === "exams" && (
+              <>
                 <select
                   value={examFilter}
                   onChange={(e) => setExamFilter(e.target.value as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer appearance-none pr-7 shadow-2xs ${
-                    isLight 
-                      ? "bg-white border-[#E8D7C9] text-[#1D1D1B] hover:bg-[#F7F5F0]" 
-                      : "bg-[#140E26] border-[#2C1F4A] text-[#FAF8F5] hover:bg-[#1E1735]"
-                  }`}
+                  aria-label="Filter exams"
+                  className="h-9 cursor-pointer rounded-lg border border-line-strong bg-card px-3 text-[13px] text-ink"
                 >
-                  <option value="all">All Exams</option>
+                  <option value="all">All exams</option>
                   <option value="upcoming">Upcoming</option>
-                  <option value="pinned">Pinned Only</option>
-                  <option value="completed">Past / Completed</option>
+                  <option value="pinned">Pinned only</option>
+                  <option value="completed">Past and completed</option>
                 </select>
-                <ChevronDown size={12} className={`absolute right-2.5 top-3 pointer-events-none ${isLight ? "text-[#C25E42]" : "opacity-60"}`} />
-              </div>
 
-              {/* Add a Friend Shortcut Button (Requested by User!) */}
-              <button
-                onClick={() => setActiveSubView("friends")}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer shadow-2xs ${
-                  isLight 
-                    ? "bg-white border-[#E8D7C9] hover:bg-[#F7F5F0] text-[#1D1D1B]" 
-                    : "bg-[#140E26] border-[#2C1F4A] hover:bg-[#1E1735] text-[#FAF8F5]"
-                }`}
-                title="Add a study buddy and compare focus scores"
-              >
-                <UserPlus size={14} className={isLight ? "text-[#C25E42]" : "text-[#8B5CF6] dark:text-[#C084FC]"} />
-                <span>+ Add a Friend</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSubView("friends")}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-[13px] font-medium text-ink-2 transition-colors duration-150 hover:bg-well hover:text-ink"
+                  title="Add a study buddy and compare focus scores"
+                >
+                  <UserPlus size={14} />
+                  Add a friend
+                </button>
 
-              {/* + Add Exam Primary Action */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingExamId(null);
+                    setExamForm({
+                      title: "",
+                      subject: "",
+                      paperCode: "",
+                      examDate: new Date(Date.now() + 86400000 * 7).toISOString().split("T")[0],
+                      examTime: "09:00",
+                      examHours: "09",
+                      examMinutes: "00",
+                      colorTheme: "amber",
+                      cardColor: "automatic",
+                      description: "",
+                      isPinned: false,
+                      notes: "",
+                      roomNumber: "",
+                      targetGrade: ""
+                    });
+                    setIsAddExamOpen(true);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover active:scale-[0.98]"
+                >
+                  <Plus size={15} />
+                  Add exam
+                </button>
+              </>
+            )}
+
+            {activeSubView === "friends" && (
               <button
+                type="button"
                 onClick={() => {
-                  setEditingExamId(null);
-                  setExamForm({
-                    title: "",
-                    subject: "",
-                    paperCode: "",
-                    examDate: new Date(Date.now() + 86400000 * 7).toISOString().split("T")[0],
-                    examTime: "09:00",
-                    examHours: "09",
-                    examMinutes: "00",
-                    colorTheme: "amber",
-                    cardColor: "automatic",
-                    description: "",
-                    isPinned: false,
-                    notes: "",
-                    roomNumber: "",
-                    targetGrade: ""
-                  });
-                  setIsAddExamOpen(true);
+                  const el = document.getElementById("add-friend-input-box");
+                  if (el) el.focus();
                 }}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-[0.98] ${
-                  isLight 
-                    ? "bg-[#C25E42] hover:bg-[#B25136] text-white" 
-                    : "bg-[#8B5CF6] hover:bg-[#7C3AED] text-white shadow-[0_0_15px_rgba(139,92,246,0.35)]"
-                }`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover active:scale-[0.98]"
               >
-                <Plus size={15} />
-                <span>+ Add Exam</span>
+                <UserPlus size={15} />
+                Add friend
               </button>
-            </>
-          )}
-
-          {/* If on Friends view: Quick + Add Friend prompt */}
-          {activeSubView === "friends" && (
-            <button
-              onClick={() => {
-                const el = document.getElementById("add-friend-input-box");
-                if (el) el.focus();
-              }}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-[0.98] ${
-                isLight 
-                  ? "bg-[#C25E42] hover:bg-[#B25136] text-white" 
-                  : "bg-[#8B5CF6] hover:bg-[#7C3AED] text-white shadow-[0_0_15px_rgba(139,92,246,0.35)]"
-              }`}
-            >
-              <UserPlus size={15} />
-              <span>+ Add Friend</span>
-            </button>
-          )}
-        </div>
-      </div>
+            )}
+          </>
+        }
+      />
 
       {/* =========================================================================
           VIEW 1: EXAM COUNTDOWN GRID & TIMELINE (SCREENSHOT 1)
@@ -1108,19 +1065,19 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
         <div className="space-y-6 animate-in fade-in duration-200">
           
           {/* URGENCY SPECTRUM LEGEND & FILTER BAR */}
-          <div className={`p-3 sm:p-4 rounded-3xl border transition-all ${
-            isLight ? "bg-white/90 border-[#E8D7C9] shadow-xs" : "bg-[#101322]/95 border-white/10 shadow-xs"
+          <div className={`p-3 sm:p-4 rounded-3xl border transition ${
+            isLight ? "bg-card/90 border-line shadow-xs" : "bg-card/95 border-ink/10 shadow-xs"
           }`}>
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className={`text-xs font-mono font-bold uppercase tracking-wider ${isLight ? "text-[#555047]" : "text-[#C084FC]"}`}>
+                <span className={`text-xs font-mono font-bold uppercase tracking-wider ${isLight ? "text-ink-2" : "text-accent-text"}`}>
                   Urgency Spectrum:
                 </span>
                 {selectedUrgencyTier && (
                   <button
                     onClick={() => setSelectedUrgencyTier(null)}
-                    className={`text-[11px] font-mono font-bold ${
-                      isLight ? "text-[#C25E42] hover:text-[#B25136]" : "text-[#C084FC] hover:text-white"
+                    className={`text-xs font-mono font-bold ${
+                      isLight ? "text-accent-text hover:text-accent-text" : "text-accent-text hover:text-ink"
                     } underline cursor-pointer ml-1`}
                   >
                     Clear Filter
@@ -1134,12 +1091,12 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                     <button
                       key={tier.id}
                       onClick={() => setSelectedUrgencyTier(isSelected ? null : tier.id)}
-                      className={`px-2.5 py-1 rounded-xl border text-[10px] font-mono font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-xl border text-xs font-mono font-bold flex items-center gap-1.5 transition cursor-pointer ${
                         isSelected
                           ? isLight 
-                            ? "ring-2 ring-[#C25E42] shadow-xs scale-105" 
-                            : "ring-2 ring-[#8B5CF6] shadow-xs scale-105"
-                          : "hover:scale-102"
+                            ? "ring-2 ring-accent shadow-xs scale-105" 
+                            : "ring-2 ring-accent shadow-xs scale-105"
+                          : ""
                       } ${isLight ? tier.lightBadge : tier.darkBadge}`}
                       title={`Filter by ${tier.name} (${tier.label})`}
                     >
@@ -1156,12 +1113,12 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
           {filteredExams.length === 0 ? (
             /* Empty State */
             <div className={`p-8 sm:p-12 rounded-3xl border text-center space-y-4 ${
-              isLight ? "bg-white border-[#E8D7C9]" : "bg-[#101322]/95 border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.7)]"
+              isLight ? "bg-card border-line" : "bg-card/95 border-ink/10 shadow-md"
             }`}>
               <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto ${
                 isLight 
-                  ? "bg-[#FFF2ED] border border-[#F0D5CC] text-[#C25E42]" 
-                  : "bg-[#8B5CF6]/15 border border-[#8B5CF6]/30 text-[#C084FC]"
+                  ? "bg-accent-soft border border-accent/30 text-accent-text" 
+                  : "bg-accent/15 border border-accent/30 text-accent-text"
               }`}>
                 <CalendarClock size={28} />
               </div>
@@ -1173,7 +1130,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                     ? "No Exam Countdowns Yet" 
                     : `No ${examFilter} exams found`}
                 </h3>
-                <p className={`text-xs sm:text-sm font-sans mt-1 ${isLight ? "text-[#77736B]" : "text-slate-400"}`}>
+                <p className={`text-xs sm:text-sm font-sans mt-1 ${isLight ? "text-ink-3" : "text-ink-3"}`}>
                   {selectedUrgencyTier 
                     ? "Try selecting another urgency range or show all exams." 
                     : "Stay ahead of your academic season. Track every paper with customized urgency timers, alerts, and target grades."}
@@ -1183,8 +1140,8 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                 <button
                   onClick={() => setSelectedUrgencyTier(null)}
                   className={`px-5 py-2.5 rounded-xl text-xs font-bold ${
-                    isLight ? "bg-[#C25E42] hover:bg-[#B25136]" : "bg-[#8B5CF6] hover:bg-[#7C3AED]"
-                  } text-white transition inline-flex items-center gap-2 cursor-pointer shadow-xs`}
+                    isLight ? "bg-accent hover:bg-accent-hover" : "bg-accent hover:bg-accent-hover"
+                  } text-ink transition inline-flex items-center gap-2 cursor-pointer shadow-xs`}
                 >
                   <span>Show All Urgency Tiers</span>
                 </button>
@@ -1211,8 +1168,8 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                     setIsAddExamOpen(true);
                   }}
                   className={`px-5 py-2.5 rounded-xl text-xs font-bold ${
-                    isLight ? "bg-[#C25E42] hover:bg-[#B25136]" : "bg-[#7C3AED] hover:bg-[#6D28D9] shadow-lg shadow-[#7C3AED]/30"
-                  } text-white transition inline-flex items-center gap-2 cursor-pointer shadow-xs`}
+                    isLight ? "bg-accent hover:bg-accent-hover" : "bg-accent hover:bg-accent-hover shadow-lg shadow-sm/30"
+                  } text-ink transition inline-flex items-center gap-2 cursor-pointer shadow-xs`}
                 >
                   <Plus size={16} />
                   <span>Create Your First Exam</span>
@@ -1228,23 +1185,23 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                 return (
                   <div
                     key={exam.id}
-                    className={`p-5 sm:p-6 rounded-3xl border transition-all duration-200 ${urgency.glowShadow} hover:shadow-lg flex flex-col justify-between gap-5 relative group ${urgency.cardBg} ${urgency.borderColor}`}
+                    className={`p-5 sm:p-6 rounded-3xl border transition duration-200 ${urgency.glowShadow} hover:shadow-lg flex flex-col justify-between gap-5 relative group ${urgency.cardBg} ${urgency.borderColor}`}
                   >
                     {/* Top Row: Title, Paper Code, Urgency Badge, Date & Actions */}
                     <div>
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className={`font-black text-lg sm:text-xl font-sans tracking-tight truncate ${urgency.titleColor}`}>
+                            <h3 className={`font-black text-lg sm:text-xl font-sans tracking-tight break-words min-w-0 ${urgency.titleColor}`}>
                               {exam.title}
                             </h3>
                             {exam.paperCode && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-black/10 dark:bg-white/10 uppercase">
+                              <span className="px-1.5 py-0.5 rounded text-xs font-mono font-bold bg-black/10 dark:bg-ink/10 uppercase">
                                 {exam.paperCode}
                               </span>
                             )}
                             {/* Distinctive Urgency Badge Pill */}
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold tracking-wide uppercase shrink-0 ${urgency.badgeClasses}`}>
+                            <span className={`px-2 py-0.5 rounded-full text-xs font-mono font-bold tracking-wide uppercase shrink-0 ${urgency.badgeClasses}`}>
                               {urgency.badgeLabel}
                             </span>
                           </div>
@@ -1252,7 +1209,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                             {formatExamDateTime(exam.examDate, exam.examTime)}
                           </p>
                           {(exam.description || exam.notes) && (
-                            <p className={`text-xs font-sans mt-2 line-clamp-2 leading-relaxed ${isLight ? "text-[#55524D]" : "text-slate-300"}`}>
+                            <p className={`text-xs font-sans mt-2 line-clamp-2 leading-relaxed ${isLight ? "text-ink-2" : "text-ink-2"}`}>
                               {exam.description || exam.notes}
                             </p>
                           )}
@@ -1265,8 +1222,8 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                             title={exam.isPinned ? "Unpin exam" : "Pin exam to top"}
                             className={`p-1.5 rounded-lg transition cursor-pointer ${
                               exam.isPinned
-                                ? isLight ? "text-[#C25E42] bg-[#C25E42]/15" : "text-[#C084FC] bg-[#8B5CF6]/20"
-                                : "text-[#77736B] dark:text-[#ADA59B] hover:bg-black/5 dark:hover:bg-white/5"
+                                ? isLight ? "text-accent-text bg-accent/15" : "text-accent-text bg-accent/20"
+                                : "text-ink-3 dark:text-ink-3 hover:bg-black/5 dark:hover:bg-ink/5"
                             }`}
                           >
                             <Pin size={14} className={exam.isPinned ? "fill-current" : ""} />
@@ -1274,14 +1231,14 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                           <button
                             onClick={(e) => handleEditExam(exam, e)}
                             title="Edit exam details"
-                            className="p-1.5 rounded-lg text-[#77736B] dark:text-[#ADA59B] hover:bg-black/5 dark:hover:bg-white/5 transition cursor-pointer"
+                            className="p-1.5 rounded-lg text-ink-3 dark:text-ink-3 hover:bg-black/5 dark:hover:bg-ink/5 transition cursor-pointer"
                           >
                             <Edit3 size={14} />
                           </button>
                           <button
                             onClick={(e) => handleDeleteExam(exam.id, e)}
                             title="Delete exam countdown"
-                            className="p-1.5 rounded-lg text-[#77736B] dark:text-[#ADA59B] hover:text-red-500 hover:bg-red-500/10 transition cursor-pointer"
+                            className="p-1.5 rounded-lg text-ink-3 dark:text-ink-3 hover:text-bad-text hover:bg-bad/10 transition cursor-pointer"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -1292,16 +1249,16 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                       {(exam.targetGrade || exam.roomNumber) && (
                         <div className="flex items-center gap-2 mt-2.5">
                           {exam.targetGrade && (
-                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold ${
+                            <span className={`px-2 py-0.5 rounded-md text-xs font-mono font-bold ${
                               isLight 
-                                ? "bg-[#C25E42]/15 text-[#C25E42] border border-[#C25E42]/20" 
-                                : "bg-[#8B5CF6]/20 text-[#C084FC] border border-[#8B5CF6]/30"
+                                ? "bg-accent/15 text-accent-text border border-accent/20" 
+                                : "bg-accent/20 text-accent-text border border-accent/30"
                             }`}>
                               Target: {exam.targetGrade}
                             </span>
                           )}
                           {exam.roomNumber && (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-mono text-[#77736B] dark:text-[#ADA59B] border border-black/10 dark:border-white/10">
+                            <span className="px-2 py-0.5 rounded-md text-xs font-mono text-ink-3 dark:text-ink-3 border border-black/10 dark:border-ink/10">
                               Room: {exam.roomNumber}
                             </span>
                           )}
@@ -1313,7 +1270,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                     <div>
                       {countdown.isPast ? (
                         <div className={`p-3 rounded-2xl text-center border font-mono text-xs font-bold ${urgency.pillBg} ${urgency.pillBorder} ${urgency.titleColor} flex items-center justify-center gap-2`}>
-                          <CheckCircle2 size={16} className="text-emerald-500" />
+                          <CheckCircle2 size={16} className="text-ok-text" />
                           <span>Exam Completed</span>
                         </div>
                       ) : (
@@ -1323,7 +1280,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                             <span className={`text-xl sm:text-2xl font-black font-mono block leading-none ${urgency.digitColor}`}>
                               {countdown.days}
                             </span>
-                            <span className={`text-[10px] font-mono uppercase tracking-wider block mt-1 font-bold ${urgency.unitColor}`}>
+                            <span className={`text-xs font-mono uppercase tracking-wider block mt-1 font-bold ${urgency.unitColor}`}>
                               days
                             </span>
                           </div>
@@ -1333,7 +1290,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                             <span className={`text-xl sm:text-2xl font-black font-mono block leading-none ${urgency.digitColor}`}>
                               {countdown.hours}
                             </span>
-                            <span className={`text-[10px] font-mono uppercase tracking-wider block mt-1 font-bold ${urgency.unitColor}`}>
+                            <span className={`text-xs font-mono uppercase tracking-wider block mt-1 font-bold ${urgency.unitColor}`}>
                               hours
                             </span>
                           </div>
@@ -1343,7 +1300,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                             <span className={`text-xl sm:text-2xl font-black font-mono block leading-none ${urgency.digitColor}`}>
                               {countdown.minutes}
                             </span>
-                            <span className={`text-[10px] font-mono uppercase tracking-wider block mt-1 font-bold ${urgency.unitColor}`}>
+                            <span className={`text-xs font-mono uppercase tracking-wider block mt-1 font-bold ${urgency.unitColor}`}>
                               minutes
                             </span>
                           </div>
@@ -1361,25 +1318,25 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
           ========================================================================= */}
           {exams.length > 0 && (
             <div className={`p-4 sm:p-5 rounded-3xl border shadow-xs flex flex-col sm:flex-row items-center gap-4 ${
-              isLight ? "bg-white border-[#E8D7C9]" : "bg-[#0A0714]/85 border-white/10 shadow-[0_10px_30px_rgba(0,0,0,0.6)] backdrop-blur-xl"
+              isLight ? "bg-card border-line" : "bg-canvas/85 border-ink/10 shadow-md backdrop-blur-xl"
             }`}>
               {/* Progress Percentage & Dots Track */}
               <div className="flex-1 w-full flex items-center gap-3">
-                <div className="relative flex-1 h-3 rounded-full bg-black/10 dark:bg-white/10 overflow-visible flex items-center">
+                <div className="relative flex-1 h-3 rounded-full bg-black/10 dark:bg-ink/10 overflow-visible flex items-center">
                   {/* Elapsed Fill */}
                   <div 
-                    className={`h-full rounded-full transition-all duration-500 ${
+                    className={`h-full rounded-full transition duration-500 ${
                       isLight 
-                        ? "bg-gradient-to-r from-[#C25E42] to-[#EA580C]" 
-                        : "bg-gradient-to-r from-[#6366F1] to-[#8B5CF6]"
+                        ? " bg-accent" 
+                        : " bg-accent"
                     }`}
                     style={{ width: `${seasonStats.percentage}%` }}
                   />
 
                   {/* Current progress badge pill */}
                   <div 
-                    className={`absolute -top-2.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold text-white shadow-xs transform -translate-x-1/2 ${
-                      isLight ? "bg-[#C25E42]" : "bg-[#6366F1]"
+                    className={`absolute -top-2.5 px-2 py-0.5 rounded-full text-xs font-mono font-bold text-ink shadow-xs transform -translate-x-1/2 ${
+                      isLight ? "bg-accent" : "bg-accent"
                     }`}
                     style={{ left: `${Math.max(8, Math.min(92, seasonStats.percentage))}%` }}
                   >
@@ -1391,7 +1348,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                     <div
                       key={dot.id}
                       title={dot.title}
-                      className={`absolute w-3.5 h-3.5 rounded-full border-2 transform -translate-x-1/2 transition-transform hover:scale-125 cursor-pointer ${dot.dotColor} border-white dark:border-[#090A10] shadow-xs`}
+                      className={`absolute w-3.5 h-3.5 rounded-full border-2 transform -translate-x-1/2 transition-transform  cursor-pointer ${dot.dotColor} border-line dark:border-line shadow-xs`}
                       style={{ left: `${dot.pos}%` }}
                     />
                   ))}
@@ -1401,10 +1358,10 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
               {/* Date Range Badge */}
               <div className={`px-3 py-1.5 rounded-xl border text-xs font-mono font-bold flex items-center gap-1.5 shrink-0 ${
                 isLight 
-                  ? "bg-[#FAF8F5] border-[#E8D7C9] text-[#1D1D1B]" 
-                  : "bg-[#120E22] border-white/10 text-white"
+                  ? "bg-well border-line text-ink" 
+                  : "bg-card border-line text-ink"
               }`}>
-                <Calendar size={13} className={isLight ? "text-[#C25E42]" : "text-[#8B5CF6]"} />
+                <Calendar size={13} className={isLight ? "text-accent-text" : "text-accent-text"} />
                 <span>{seasonStats.rangeLabel}</span>
               </div>
             </div>
@@ -1420,15 +1377,15 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
           
           {/* 1. THINK YOU'D WIN? BANNER CARD (MATCHING SCREENSHOT 2) */}
           {showFriendBanner && (
-            <div className={`p-4 sm:p-5 rounded-3xl border relative transition-all shadow-xs ${
+            <div className={`p-4 sm:p-5 rounded-3xl border relative transition shadow-xs ${
               isLight 
-                ? "bg-gradient-to-r from-[#FFF5F0] to-[#FAF8F5] border-[#E8D7C9]" 
-                : "bg-gradient-to-r from-[#1A0E2E] via-[#120A24] to-[#0A0714] border-[#8B5CF6]/35 shadow-[0_10px_35px_rgba(139,92,246,0.15)]"
+                ? " border-line bg-accent-soft" 
+                : " border-accent/35 shadow-md bg-well"
             }`}>
               <button
                 onClick={() => setShowFriendBanner(false)}
                 className={`absolute top-3.5 right-3.5 p-1.5 rounded-lg transition cursor-pointer ${
-                  isLight ? "text-[#77736B] hover:bg-black/5" : "text-[#C4B5FD] hover:bg-white/10"
+                  isLight ? "text-ink-3 hover:bg-black/5" : "text-ink-2 hover:bg-ink/10"
                 }`}
                 title="Dismiss"
               >
@@ -1437,16 +1394,16 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
 
               <div className="flex items-start gap-3.5 pr-8">
                 <div className={`w-10 h-10 rounded-2xl ${
-                  isLight ? "bg-[#FFF2ED] border-[#F0D5CC] text-[#C25E42]" : "bg-[#8B5CF6]/20 border-[#8B5CF6]/40 text-[#C084FC]"
+                  isLight ? "bg-accent-soft border-accent/30 text-accent-text" : "bg-accent/20 border-accent/40 text-accent-text"
                 } border flex items-center justify-center shrink-0 mt-0.5`}>
                   <Coffee size={20} />
                 </div>
                 <div>
-                  <h4 className={`font-extrabold text-sm sm:text-base font-sans tracking-tight ${isLight ? "text-[#1A1614]" : "text-white"}`}>
+                  <h4 className={`font-extrabold text-sm sm:text-base font-sans tracking-tight ${isLight ? "text-ink" : "text-ink"}`}>
                     Think you'd win?
                   </h4>
                   <p className={`text-xs sm:text-sm font-sans mt-0.5 leading-relaxed ${
-                    isLight ? "text-[#7A6E65]" : "text-[#C4B5FD]/85"
+                    isLight ? "text-ink-3" : "text-ink-2/85"
                   }`}>
                     Add a friend with your invite link and find out. Focused minutes stack up on a weekly leaderboard — loser owes coffee.
                   </p>
@@ -1459,36 +1416,36 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
               PENDING FRIEND REQUESTS SECTION (OPTION TO ACCEPT FRIEND REQUESTS)
           ========================================================================= */}
           <div className={`p-5 sm:p-6 rounded-3xl border shadow-xs space-y-4 ${
-            isLight ? "bg-white border-[#E8D7C9]" : "bg-[#0A0714]/85 border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl"
+            isLight ? "bg-card border-line" : "bg-canvas/85 border-ink/10 shadow-md backdrop-blur-xl"
           }`}>
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className={`w-9 h-9 rounded-2xl ${
-                  isLight ? "bg-[#FFF2ED] border-[#F0D5CC] text-[#C25E42]" : "bg-[#8B5CF6]/20 border-[#8B5CF6]/40 text-[#C084FC]"
+                  isLight ? "bg-accent-soft border-accent/30 text-accent-text" : "bg-accent/20 border-accent/40 text-accent-text"
                 } border flex items-center justify-center shrink-0`}>
                   <UserCheck size={18} />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className={`font-extrabold text-base sm:text-lg font-sans tracking-tight ${isLight ? "text-[#1A1614]" : "text-white"}`}>
+                    <h3 className={`font-extrabold text-base sm:text-lg font-sans tracking-tight ${isLight ? "text-ink" : "text-ink"}`}>
                       Friend Requests
                     </h3>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-mono font-bold ${
                       pendingRequests.length > 0 
-                        ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30" 
-                        : isLight ? "bg-[#FAF8F5] text-[#77736B] border border-[#E8D7C9]" : "bg-white/5 text-white/50 border border-white/10"
+                        ? "bg-warn/15 text-warn-text dark:text-warn-text border border-warn/30" 
+                        : isLight ? "bg-well text-ink-3 border border-line" : "bg-ink/5 text-ink-3 border border-ink/10"
                     }`}>
                       {pendingRequests.length} pending
                     </span>
                   </div>
-                  <p className={`text-xs font-sans mt-0.5 ${isLight ? "text-[#77736B]" : "text-[#C4B5FD]/75"}`}>
+                  <p className={`text-xs font-sans mt-0.5 ${isLight ? "text-ink-3" : "text-ink-2/75"}`}>
                     Accept incoming invites to battle focus minutes on the leaderboard
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-ok/10 text-ok-text dark:text-ok-text border border-ok/20">
                   ● Real-Time
                 </span>
               </div>
@@ -1511,40 +1468,40 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                       key={req.id}
                       className={`p-3.5 sm:p-4 rounded-2xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                         isLight 
-                          ? "bg-[#FAF8F5] border-[#E8D7C9] hover:border-[#C25E42]/40" 
-                          : "bg-[#120E22] border-white/10 hover:border-[#8B5CF6]/30"
+                          ? "bg-well border-line hover:border-accent/40" 
+                          : "bg-well border-ink/10 hover:border-accent/30"
                       }`}
                     >
                       {/* Sender Details */}
                       <div className="flex items-center gap-3">
                         <div className={`w-10 h-10 rounded-2xl font-mono font-bold text-xs flex items-center justify-center shrink-0 border ${
                           isLight 
-                            ? "bg-[#FFF2ED] border-[#F0D5CC] text-[#C25E42]" 
-                            : "bg-[#8B5CF6]/20 border-[#8B5CF6]/40 text-[#C084FC]"
+                            ? "bg-accent-soft border-accent/30 text-accent-text" 
+                            : "bg-accent/20 border-accent/40 text-accent-text"
                         }`}>
                           {initials}
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className={`font-bold text-sm truncate ${isLight ? "text-[#1A1614]" : "text-white"}`}>
+                            <span className={`font-bold text-sm truncate ${isLight ? "text-ink" : "text-ink"}`}>
                               {req.senderDisplayName || req.senderUsername}
                             </span>
-                            <span className={`font-mono text-xs ${isLight ? "text-[#C25E42]" : "text-[#C084FC]"}`}>
+                            <span className={`font-mono text-xs ${isLight ? "text-accent-text" : "text-accent-text"}`}>
                               {req.senderUsername}
                             </span>
                           </div>
-                          <div className="flex items-center gap-3 mt-1 text-[11px] font-sans">
-                            <span className={`flex items-center gap-1 ${isLight ? "text-[#77736B]" : "text-[#C4B5FD]/70"}`}>
-                              <Clock size={11} className={isLight ? "text-[#C25E42]" : "text-[#C084FC]"} />
+                          <div className="flex items-center gap-3 mt-1 text-xs font-sans">
+                            <span className={`flex items-center gap-1 ${isLight ? "text-ink-3" : "text-ink-2/70"}`}>
+                              <Clock size={11} className={isLight ? "text-accent-text" : "text-accent-text"} />
                               {req.senderFocusMinutes ?? 0}m focus
                             </span>
-                            <span className={`flex items-center gap-1 ${isLight ? "text-[#77736B]" : "text-[#C4B5FD]/70"}`}>
-                              <Flame size={11} className="text-amber-500" />
+                            <span className={`flex items-center gap-1 ${isLight ? "text-ink-3" : "text-ink-2/70"}`}>
+                              <Flame size={11} className="text-warn-text" />
                               {req.senderStreak ?? 1}d streak
                             </span>
                             {req.upcomingExamsCount !== undefined && req.upcomingExamsCount > 0 && (
-                              <span className={`flex items-center gap-1 ${isLight ? "text-[#77736B]" : "text-[#C4B5FD]/70"}`}>
-                                <BookOpen size={11} className="text-emerald-500" />
+                              <span className={`flex items-center gap-1 ${isLight ? "text-ink-3" : "text-ink-2/70"}`}>
+                                <BookOpen size={11} className="text-ok-text" />
                                 {req.upcomingExamsCount} exam{req.upcomingExamsCount > 1 ? "s" : ""}
                               </span>
                             )}
@@ -1557,7 +1514,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                         <button
                           type="button"
                           onClick={() => handleAcceptRequest(req.id)}
-                          className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
+                          className="px-4 py-2 rounded-xl text-xs font-bold bg-ok hover:bg-ok text-white transition flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.97]"
                           title="Accept friend request and add to your Study Circle"
                         >
                           <Check size={14} className="stroke-[2.5]" />
@@ -1566,10 +1523,10 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                         <button
                           type="button"
                           onClick={() => handleDeclineRequest(req.id)}
-                          className={`px-3 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer active:scale-95 ${
+                          className={`px-3 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer active:scale-[0.97] ${
                             isLight 
-                              ? "border-[#E8D7C9] text-[#77736B] hover:text-red-600 hover:border-red-300 hover:bg-red-50" 
-                              : "border-white/10 text-[#C4B5FD]/80 hover:text-red-400 hover:border-red-500/40 hover:bg-red-500/10"
+                              ? "border-line text-ink-3 hover:text-bad-text hover:border-bad/30 hover:bg-bad-soft" 
+                              : "border-ink/10 text-ink-2/80 hover:text-bad-text hover:border-bad/40 hover:bg-bad/10"
                           }`}
                           title="Decline request"
                         >
@@ -1583,15 +1540,15 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
               </div>
             ) : (
               <div className={`p-4 rounded-2xl border text-center space-y-1.5 ${
-                isLight ? "bg-[#FAF8F5] border-[#E8D7C9]" : "bg-[#120E22]/60 border-white/5"
+                isLight ? "bg-well border-line" : "bg-well/60 border-ink/5"
               }`}>
                 <div className="flex items-center justify-center gap-2">
-                  <Inbox size={15} className={isLight ? "text-[#C25E42]" : "text-[#C084FC]"} />
-                  <span className={`text-xs font-bold ${isLight ? "text-[#1A1614]" : "text-white"}`}>
+                  <Inbox size={15} className={isLight ? "text-accent-text" : "text-accent-text"} />
+                  <span className={`text-xs font-bold ${isLight ? "text-ink" : "text-ink"}`}>
                     No pending friend requests
                   </span>
                 </div>
-                <p className={`text-[11px] ${isLight ? "text-[#77736B]" : "text-[#C4B5FD]/70"}`}>
+                <p className={`text-xs ${isLight ? "text-ink-3" : "text-ink-2/70"}`}>
                   When study buddies send you a request or join via your invite link, they will appear here for you to accept.
                 </p>
               </div>
@@ -1600,19 +1557,19 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
 
           {/* 2. PROFILE & INVITE CONTROLS CARD (MATCHING SCREENSHOT 2) */}
           <div className={`p-5 sm:p-6 rounded-3xl border shadow-xs space-y-5 ${
-            isLight ? "bg-white border-[#E8D7C9]" : "bg-[#0A0714]/85 border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl"
+            isLight ? "bg-card border-line" : "bg-canvas/85 border-ink/10 shadow-md backdrop-blur-xl"
           }`}>
             
             {/* YOUR USERNAME ROW */}
             <div className="space-y-1.5">
               <label className={`text-xs font-mono font-bold uppercase tracking-wider block ${
-                isLight ? "text-[#77736B]" : "text-[#C4B5FD]/75"
+                isLight ? "text-ink-3" : "text-ink-2/75"
               }`}>
                 Your username
               </label>
               
               <div className={`p-3 rounded-2xl border flex items-center justify-between gap-3 ${
-                isLight ? "bg-[#FAF8F5] border-[#E8D7C9]" : "bg-[#120E22] border-white/10"
+                isLight ? "bg-well border-line" : "bg-well border-ink/10"
               }`}>
                 {isChangingUsername ? (
                   <div className="flex items-center gap-2 w-full">
@@ -1623,16 +1580,16 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                       placeholder="@yourhandle"
                       className={`flex-1 px-3 py-1.5 rounded-xl border text-sm font-mono font-bold outline-none ${
                         isLight 
-                          ? "bg-white border-[#E8D7C9] text-[#1D1D1B] focus:border-[#C25E42]" 
-                          : "bg-[#0A0714] border-white/20 text-white focus:border-[#8B5CF6]"
+                          ? "bg-card border-line text-ink focus:border-accent" 
+                          : "bg-well border-line text-ink focus:border-accent/50"
                       }`}
                     />
                     <button
                       type="button"
                       onClick={handleSaveUsername}
                       className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${
-                        isLight ? "bg-[#C25E42] hover:bg-[#B25136]" : "bg-[#7C3AED] hover:bg-[#6D28D9]"
-                      } text-white transition cursor-pointer`}
+                        isLight ? "bg-accent hover:bg-accent-hover" : "bg-accent hover:bg-accent-hover"
+                      } text-ink transition cursor-pointer`}
                     >
                       Save
                     </button>
@@ -1642,14 +1599,14 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                         setUsernameInput(friendUsername);
                         setIsChangingUsername(false);
                       }}
-                      className="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 transition cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-black/10 dark:border-ink/10 hover:bg-black/5 dark:hover:bg-ink/5 transition cursor-pointer"
                     >
                       Cancel
                     </button>
                   </div>
                 ) : (
                   <>
-                    <span className={`font-mono font-bold text-sm sm:text-base ${isLight ? "text-[#C25E42]" : "text-[#C084FC]"}`}>
+                    <span className={`font-mono font-bold text-sm sm:text-base ${isLight ? "text-accent-text" : "text-accent-text"}`}>
                       {friendUsername || "@student"}
                     </span>
                     <button
@@ -1657,8 +1614,8 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                       onClick={() => setIsChangingUsername(true)}
                       className={`px-3 py-1.5 rounded-xl border text-xs font-sans font-bold flex items-center gap-1.5 transition cursor-pointer ${
                         isLight 
-                          ? "bg-white border-[#E8D7C9] hover:bg-[#F0EEE8] text-[#1D1D1B]" 
-                          : "bg-[#1A1432] border-white/10 hover:bg-[#231A44] text-white"
+                          ? "bg-card border-line hover:bg-raised text-ink" 
+                          : "bg-card border-line hover:bg-raised text-ink"
                       }`}
                     >
                       <Edit3 size={13} />
@@ -1672,15 +1629,15 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
             {/* INVITE A FRIEND LINK */}
             <div className="space-y-1.5">
               <label className={`text-xs font-mono font-bold uppercase tracking-wider block ${
-                isLight ? "text-[#77736B]" : "text-[#C4B5FD]/75"
+                isLight ? "text-ink-3" : "text-ink-2/75"
               }`}>
                 Invite a friend
               </label>
 
               <div className={`p-3 rounded-2xl border flex items-center justify-between gap-3 ${
-                isLight ? "bg-[#FAF8F5] border-[#E8D7C9]" : "bg-[#120E22] border-white/10"
+                isLight ? "bg-well border-line" : "bg-well border-ink/10"
               }`}>
-                <span className={`font-mono text-xs sm:text-sm ${isLight ? "text-[#77736B]" : "text-[#C4B5FD]/90"} truncate select-all`}>
+                <span className={`font-mono text-xs sm:text-sm ${isLight ? "text-ink-3" : "text-ink-2/90"} truncate select-all`}>
                   {inviteUrl}
                 </span>
 
@@ -1689,10 +1646,10 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                   onClick={handleCopyInvite}
                   className={`px-3 py-1.5 rounded-xl border text-xs font-mono font-bold flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
                     copiedInvite
-                      ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
+                      ? "bg-ok/15 border-ok/30 text-ok-text dark:text-ok-text"
                       : isLight 
-                      ? "bg-white border-[#E8D7C9] hover:bg-[#F0EEE8] text-[#1D1D1B]" 
-                      : "bg-[#1A1432] border-white/10 hover:bg-[#231A44] text-white"
+                      ? "bg-card border-line hover:bg-raised text-ink" 
+                      : "bg-card border-line hover:bg-raised text-ink"
                   }`}
                 >
                   {copiedInvite ? <Check size={13} /> : <Copy size={13} />}
@@ -1704,7 +1661,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
             {/* ADD BY USERNAME INPUT */}
             <form onSubmit={handleAddFriend} className="space-y-1.5">
               <label className={`text-xs font-mono font-bold uppercase tracking-wider block ${
-                isLight ? "text-[#77736B]" : "text-[#C4B5FD]/75"
+                isLight ? "text-ink-3" : "text-ink-2/75"
               }`}>
                 Add by username
               </label>
@@ -1718,24 +1675,24 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                   placeholder="@username"
                   className={`flex-1 px-4 py-2.5 rounded-2xl border text-sm font-mono font-medium outline-none transition ${
                     isLight 
-                      ? "bg-[#FAF8F5] border-[#E8D7C9] text-[#1D1D1B] focus:border-[#C25E42] focus:bg-white" 
-                      : "bg-[#120E22] border-white/10 text-white focus:border-[#8B5CF6] focus:bg-[#1A1432]"
+                      ? "bg-well border-line text-ink focus:border-accent focus:bg-card" 
+                      : "bg-well border-line text-ink focus:border-accent/50 focus:bg-raised"
                   }`}
                 />
                 <button
                   type="submit"
                   disabled={!addFriendInput.trim()}
                   className={`px-5 py-2.5 rounded-2xl text-xs font-bold ${
-                    isLight ? "bg-[#6366F1] hover:bg-[#4F46E5]" : "bg-[#7C3AED] hover:bg-[#6D28D9] shadow-lg shadow-[#7C3AED]/30"
-                  } disabled:opacity-50 text-white transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-[0.98]`}
+                    isLight ? "bg-accent hover:bg-accent-hover" : "bg-accent hover:bg-accent-hover shadow-lg shadow-sm/30"
+                  } disabled:opacity-50 text-ink transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-[0.98]`}
                 >
                   <span>Send</span>
-                  <ArrowRight size={13} className={isLight ? "text-[#C25E42]" : ""} />
+                  <ArrowRight size={13} className={isLight ? "text-accent-text" : ""} />
                 </button>
               </div>
 
               {friendFeedback && (
-                <p className="text-xs font-sans text-emerald-400 font-bold mt-1 animate-in fade-in">
+                <p className="text-xs font-sans text-ok-text font-bold mt-1 animate-in fade-in">
                   {friendFeedback}
                 </p>
               )}
@@ -1744,23 +1701,23 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
 
           {/* 3. LEADERBOARD CARD (MATCHING SCREENSHOT 2) */}
           <div className={`p-5 sm:p-6 rounded-3xl border shadow-xs space-y-4 ${
-            isLight ? "bg-white border-[#E8D7C9]" : "bg-[#0A0714]/85 border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl"
+            isLight ? "bg-card border-line" : "bg-canvas/85 border-ink/10 shadow-md backdrop-blur-xl"
           }`}>
             <div className="flex items-center justify-between">
               <div>
                 <div className="flex items-center gap-2">
-                  <Trophy size={18} className="text-[#F59E0B]" />
-                  <h3 className={`font-extrabold text-base sm:text-lg font-sans tracking-tight ${isLight ? "text-[#1A1614]" : "text-white"}`}>
+                  <Trophy size={18} className="text-warn-text" />
+                  <h3 className={`font-extrabold text-base sm:text-lg font-sans tracking-tight ${isLight ? "text-ink" : "text-ink"}`}>
                     Leaderboard
                   </h3>
                 </div>
-                <p className={`text-xs font-sans mt-0.5 ${isLight ? "text-[#77736B]" : "text-[#C4B5FD]/75"}`}>
+                <p className={`text-xs font-sans mt-0.5 ${isLight ? "text-ink-3" : "text-ink-2/75"}`}>
                   This week · resets Monday
                 </p>
               </div>
 
-              <span className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold ${
-                isLight ? "bg-[#FFF2ED] text-[#C25E42] border-[#F0D5CC]" : "bg-[#8B5CF6]/15 text-[#C084FC] border-[#8B5CF6]/35"
+              <span className={`px-2.5 py-1 rounded-full text-xs font-mono font-bold ${
+                isLight ? "bg-accent-soft text-accent-text border-accent/30" : "bg-accent/15 text-accent-text border-accent/35"
               } border`}>
                 Weekly Battle
               </span>
@@ -1779,23 +1736,23 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                     className={`p-3.5 sm:p-4 rounded-2xl border flex items-center justify-between gap-3 transition ${
                       entry.isCurrentUser
                         ? isLight
-                          ? "bg-[#FFF4F0] border-[#E8D7C9]"
-                          : "bg-[#181030] border-[#8B5CF6]/40 shadow-[0_4px_20px_rgba(139,92,246,0.15)]"
+                          ? "bg-accent-soft border-line"
+                          : "bg-well border-accent/40 shadow-md"
                         : isLight
-                        ? "bg-[#FAF8F5] border-[#E8D7C9]"
-                        : "bg-[#120E22]/90 border-white/10"
+                        ? "bg-well border-line"
+                        : "bg-well/90 border-ink/10"
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       {/* Rank Medal / Badge */}
                       <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black font-mono text-xs shrink-0 ${
                         isFirst 
-                          ? "bg-amber-400 text-amber-950 shadow-xs" 
+                          ? "bg-warn text-warn-text shadow-xs" 
                           : isSecond 
-                          ? "bg-slate-300 text-slate-800" 
+                          ? "bg-raised text-ink" 
                           : isThird 
-                          ? "bg-amber-700/30 text-amber-500" 
-                          : "bg-black/5 dark:bg-white/5 text-[#77736B] dark:text-[#C4B5FD]/70"
+                          ? "bg-warn/30 text-warn-text" 
+                          : "bg-black/5 dark:bg-ink/5 text-ink-3 dark:text-ink-2/70"
                       }`}>
                         #{entry.rank}
                       </div>
@@ -1805,31 +1762,31 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                         <div className="flex items-center gap-2">
                           <span className={`font-mono font-bold text-sm truncate ${
                             entry.isCurrentUser 
-                              ? (isLight ? "text-[#C25E42]" : "text-[#C084FC]") 
-                              : (isLight ? "text-[#1A1614]" : "text-white")
+                              ? (isLight ? "text-accent-text" : "text-accent-text") 
+                              : (isLight ? "text-ink" : "text-ink")
                           }`}>
                             {entry.username}
                           </span>
                           {entry.isCurrentUser && (
-                            <span className={`px-1.5 py-0.2 rounded text-[9px] font-mono font-bold ${
-                              isLight ? "bg-[#FFF2ED] text-[#C25E42] border border-[#F0D5CC]" : "bg-[#8B5CF6]/25 text-[#E9D5FF]"
+                            <span className={`px-1.5 py-0.2 rounded text-xs font-mono font-bold ${
+                              isLight ? "bg-accent-soft text-accent-text border border-accent/30" : "bg-accent/25 text-ink-2"
                             }`}>
                               You
                             </span>
                           )}
                           {entry.badge && (
-                            <span className="hidden sm:inline-block px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-amber-500/15 text-amber-500">
+                            <span className="hidden sm:inline-block px-1.5 py-0.2 rounded text-xs font-mono font-bold bg-warn/15 text-warn-text">
                               {entry.badge}
                             </span>
                           )}
                         </div>
 
                         <div className="flex items-center gap-2.5 mt-0.5 text-xs">
-                          <span className="flex items-center gap-1 font-mono text-emerald-600 dark:text-emerald-400">
+                          <span className="flex items-center gap-1 font-mono text-ok-text dark:text-ok-text">
                             <Clock size={11} />
                             {entry.focusMinutes} focused mins
                           </span>
-                          <span className="flex items-center gap-1 font-mono text-[#F59E0B]">
+                          <span className="flex items-center gap-1 font-mono text-warn-text">
                             <Flame size={11} />
                             {entry.streak}d streak
                           </span>
@@ -1842,7 +1799,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                       <button
                         onClick={() => handleRemoveFriend(entry.id)}
                         title="Remove friend from circle"
-                        className="p-1.5 rounded-lg text-[#77736B] dark:text-[#C4B5FD]/60 hover:text-red-400 transition cursor-pointer"
+                        className="p-1.5 rounded-lg text-ink-3 dark:text-ink-2/60 hover:text-bad-text transition cursor-pointer"
                       >
                         <Trash2 size={13} />
                       </button>
@@ -1863,10 +1820,10 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
       ========================================================================= */}
       {isAddExamOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
-          <div className={`w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl sm:rounded-[32px] border shadow-2xl my-auto p-5 sm:p-8 space-y-5 transition-all ${
+          <div className={`w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl sm:rounded-[32px] border shadow-2xl my-auto p-5 sm:p-8 space-y-5 transition ${
             isLight 
-              ? "bg-[#FAF8F5] border-[#E8D7C9] text-[#1D1D1B]" 
-              : "bg-[#0D0A1C] border-white/10 text-white shadow-[0_20px_70px_rgba(0,0,0,0.9)]"
+              ? "bg-well border-line text-ink" 
+              : "bg-card border-line text-ink shadow-lg"
           }`}>
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-4">
@@ -1874,19 +1831,25 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                 <h3 className="font-bold text-xl sm:text-2xl font-sans tracking-tight">
                   {editingExamId ? "Edit Exam" : "Add New Exam"}
                 </h3>
-                <p className={`text-xs sm:text-sm mt-1 font-medium ${isLight ? "text-[#77736B]" : "text-slate-400"}`}>
-                  Enter the details of your new exam below.
+                <p className={`text-xs sm:text-sm mt-1 font-medium ${isLight ? "text-ink-3" : "text-ink-3"}`}>
+                  {editingExamId ? "Change anything below, then save." : "Add the paper and when it is on."}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsAddExamOpen(false)}
-                className="p-2 rounded-2xl border border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/10 text-slate-500 hover:text-black dark:text-slate-400 dark:hover:text-white transition cursor-pointer"
+                className="p-2 rounded-2xl border border-black/10 dark:border-ink/10 hover:bg-black/5 dark:hover:bg-ink/10 text-ink-3 hover:text-ink dark:text-ink-3 dark:hover:text-ink transition cursor-pointer"
                 title="Close"
               >
                 <X size={16} />
               </button>
             </div>
+
+            {examFormError && (
+              <p role="alert" className="rounded-lg border border-bad/30 bg-bad-soft px-3 py-2 text-sm text-bad-text">
+                {examFormError}
+              </p>
+            )}
 
             {/* Modal Form */}
             <form onSubmit={handleSubmitExamForm} className="space-y-4">
@@ -1903,8 +1866,8 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                   placeholder="e.g. Mathematics Paper 1"
                   className={`w-full px-4 py-3 rounded-2xl border text-sm font-medium transition outline-none ${
                     isLight 
-                      ? "bg-[#ECEAE4]/60 border-[#D5D2CA] text-[#1D1D1B] placeholder-[#9E9A91] focus:border-[#C25E42] focus:ring-2 focus:ring-[#C25E42]/15" 
-                      : "bg-[#161228] border-white/10 text-white placeholder-slate-500 focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/25"
+                      ? "bg-raised/60 border-line text-ink placeholder-ink-3 focus:border-accent focus:ring-2 focus:ring-accent/15" 
+                      : "bg-well border-line text-ink placeholder-ink-3 focus:border-accent/50 focus:ring-2 focus:ring-accent/25"
                   }`}
                 />
               </div>
@@ -1915,7 +1878,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                   Exam Date
                 </label>
                 <div className="relative flex items-center">
-                  <Calendar size={18} className="absolute left-4 text-[#77736B] dark:text-slate-400 pointer-events-none" />
+                  <Calendar size={18} className="absolute left-4 text-ink-3 dark:text-ink-3 pointer-events-none" />
                   <input
                     type="date"
                     required
@@ -1923,8 +1886,8 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                     onChange={(e) => setExamForm({ ...examForm, examDate: e.target.value })}
                     className={`w-full pl-11 pr-4 py-3 rounded-2xl border text-sm font-medium transition outline-none cursor-pointer ${
                       isLight 
-                        ? "bg-[#ECEAE4]/60 border-[#D5D2CA] text-[#1D1D1B] focus:border-[#C25E42] focus:ring-2 focus:ring-[#C25E42]/15" 
-                        : "bg-[#161228] border-white/10 text-white focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/25"
+                        ? "bg-raised/60 border-line text-ink focus:border-accent focus:ring-2 focus:ring-accent/15" 
+                        : "bg-well border-line text-ink focus:border-accent/50 focus:ring-2 focus:ring-accent/25"
                     }`}
                   />
                 </div>
@@ -1936,7 +1899,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                   Exam Time
                 </label>
                 <div className="flex items-center gap-2">
-                  <Clock size={18} className="text-[#77736B] dark:text-slate-400 shrink-0 mr-1" />
+                  <Clock size={18} className="text-ink-3 dark:text-ink-3 shrink-0 mr-1" />
                   <input
                     type="text"
                     maxLength={2}
@@ -1955,11 +1918,11 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                     placeholder="09"
                     className={`w-14 text-center py-2.5 px-2 rounded-2xl border font-mono text-sm font-bold transition outline-none ${
                       isLight 
-                        ? "bg-[#ECEAE4]/80 border-[#D5D2CA] text-[#1D1D1B] focus:border-[#C25E42] focus:ring-2 focus:ring-[#C25E42]/15" 
-                        : "bg-[#161228] border-white/10 text-white focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/25"
+                        ? "bg-raised/80 border-line text-ink focus:border-accent focus:ring-2 focus:ring-accent/15" 
+                        : "bg-well border-line text-ink focus:border-accent/50 focus:ring-2 focus:ring-accent/25"
                     }`}
                   />
-                  <span className="font-bold text-base text-[#77736B] dark:text-slate-400">:</span>
+                  <span className="font-bold text-base text-ink-3 dark:text-ink-3">:</span>
                   <input
                     type="text"
                     maxLength={2}
@@ -1978,8 +1941,8 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                     placeholder="00"
                     className={`w-14 text-center py-2.5 px-2 rounded-2xl border font-mono text-sm font-bold transition outline-none ${
                       isLight 
-                        ? "bg-[#ECEAE4]/80 border-[#D5D2CA] text-[#1D1D1B] focus:border-[#C25E42] focus:ring-2 focus:ring-[#C25E42]/15" 
-                        : "bg-[#161228] border-white/10 text-white focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/25"
+                        ? "bg-raised/80 border-line text-ink focus:border-accent focus:ring-2 focus:ring-accent/15" 
+                        : "bg-well border-line text-ink focus:border-accent/50 focus:ring-2 focus:ring-accent/25"
                     }`}
                   />
                 </div>
@@ -1997,8 +1960,8 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                   placeholder="Add any additional details about the exam. You can add line breaks."
                   className={`w-full px-4 py-3 rounded-2xl border text-sm font-medium transition outline-none resize-y ${
                     isLight 
-                      ? "bg-[#ECEAE4]/60 border-[#D5D2CA] text-[#1D1D1B] placeholder-[#9E9A91] focus:border-[#C25E42] focus:ring-2 focus:ring-[#C25E42]/15" 
-                      : "bg-[#161228] border-white/10 text-white placeholder-slate-500 focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/25"
+                      ? "bg-raised/60 border-line text-ink placeholder-ink-3 focus:border-accent focus:ring-2 focus:ring-accent/15" 
+                      : "bg-well border-line text-ink placeholder-ink-3 focus:border-accent/50 focus:ring-2 focus:ring-accent/25"
                   }`}
                 />
               </div>
@@ -2028,15 +1991,15 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                         className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer select-none ${
                           isSelected
                             ? isLight
-                              ? "bg-[#C25E42] text-white shadow-md shadow-[#C25E42]/25 border border-transparent font-semibold"
-                              : "bg-[#4F46E5] text-white shadow-md shadow-[#4F46E5]/25 border border-transparent font-semibold"
+                              ? "bg-accent text-on-accent shadow-md shadow-sm/25 border border-transparent font-semibold"
+                              : "bg-accent text-on-accent shadow-md shadow-sm/25 border border-transparent font-semibold"
                             : isLight
-                            ? "bg-white border border-[#D5D2CA] text-[#1D1D1B] hover:bg-[#F3EFEA]"
-                            : "bg-[#161228] border border-white/10 text-slate-200 hover:bg-[#20173A]"
+                            ? "bg-card border border-line text-ink hover:bg-raised"
+                            : "bg-well border border-ink/10 text-ink hover:bg-well"
                         }`}
                       >
                         {colorOpt.isRainbow ? (
-                          <span className="w-3.5 h-3.5 rounded-full shrink-0 bg-gradient-to-tr from-amber-400 via-rose-500 to-indigo-500 shadow-xs" />
+                          <span className="w-3.5 h-3.5 rounded-full shrink-0 shadow-xs bg-warn" />
                         ) : (
                           <span
                             className="w-3.5 h-3.5 rounded-full shrink-0"
@@ -2057,8 +2020,8 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                   onClick={() => setIsAddExamOpen(false)}
                   className={`px-5 py-2.5 rounded-2xl border text-sm font-semibold transition cursor-pointer ${
                     isLight 
-                      ? "border-black/10 bg-white/70 hover:bg-black/5 text-[#1D1D1B]" 
-                      : "border-white/10 bg-white/5 hover:bg-white/10 text-slate-200"
+                      ? "border-black/10 bg-card/70 hover:bg-black/5 text-ink" 
+                      : "border-ink/10 bg-ink/5 hover:bg-ink/10 text-ink"
                   }`}
                 >
                   Cancel
@@ -2067,9 +2030,9 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                   type="submit"
                   className={`px-6 py-2.5 rounded-2xl ${
                     isLight
-                      ? "bg-[#C25E42] hover:bg-[#B25136] shadow-[#C25E42]/30"
-                      : "bg-[#4F46E5] hover:bg-[#4338CA] shadow-[#4F46E5]/30"
-                  } text-white text-sm font-semibold shadow-md active:scale-95 transition cursor-pointer`}
+                      ? "bg-accent hover:bg-accent-hover shadow-sm/30"
+                      : "bg-accent hover:bg-accent-hover shadow-sm/30"
+                  } text-ink text-sm font-semibold shadow-md active:scale-[0.97] transition cursor-pointer`}
                 >
                   Save
                 </button>
@@ -2078,6 +2041,20 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingDeleteExamId !== null}
+        title="Remove this exam?"
+        message={
+          <>
+            {exams.find((x) => x.id === pendingDeleteExamId)?.title ?? "This exam"} and its countdown will be removed. This cannot be undone.
+          </>
+        }
+        confirmLabel="Remove exam"
+        tone="danger"
+        onConfirm={confirmDeleteExam}
+        onCancel={() => setPendingDeleteExamId(null)}
+      />
     </div>
   );
 };

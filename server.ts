@@ -15,6 +15,7 @@ import {
   generatePaperCorrectionReportLocally
 } from "./src/lib/engezScholarAiEngine";
 import { generateAnnotatedExamPdf } from "./src/utils/examinerPdfAnnotator";
+import { localCoachReply, planLocally } from "./api/_lib/planner";
 
 dotenv.config();
 
@@ -110,7 +111,7 @@ const getGenAI = (customKey?: string): GoogleGenAI | null => {
 };
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 // Enable proxy trust for custom DNS (engeznafsak.com), Cloudflare, Nginx, and Cloud Run load balancers
 app.set("trust proxy", true);
@@ -355,7 +356,7 @@ const getTargetFirebaseAuthHost = (req: Request): string => {
     process.env.FIREBASE_AUTH_DOMAIN ||
     process.env.VITE_FIREBASE_AUTH_DOMAIN ||
     (firebaseDefaultConfig as any).authDomain ||
-    "engez-nafsak.firebaseapp.com"
+    "engeznafsak-web.firebaseapp.com"
   );
 };
 
@@ -404,7 +405,7 @@ app.get("/api/auth/dns-status", (req, res) => {
     process.env.VITE_FIREBASE_PROJECT_ID || 
     process.env.FIREBASE_PROJECT_ID || 
     (firebaseDefaultConfig as any).projectId || 
-    "engez-nafsak";
+    "engeznafsak-web";
 
   res.json({
     status: "ok",
@@ -1169,10 +1170,9 @@ app.post("/api/ai/transcribe", async (req: Request, res: Response) => {
       }
     }
 
-    // Default fallback study task if no voice could be resolved
-    return res.json({
-      transcript: "Revise Math Past Paper and review Physics notes",
-      fallback: true
+    // No key, or every model failed: say so instead of inventing a transcript.
+    return res.status(503).json({
+      error: "Voice transcription is not available right now. Type your tasks instead."
     });
   } catch (err: any) {
     console.error("[TRANSCRIBE ERROR]", err?.message || err);
@@ -1266,40 +1266,8 @@ For EACH task:
       }
     }
 
-    // Fallback: parse lines, commas, or conjunctions
-    const lines = taskInput.split(/[\n,;]|and then|then|after that/gi).map(s => s.trim()).filter(s => s.length > 2);
-    const parsedTasks = (lines.length > 0 ? lines : [taskInput]).map((item, idx) => {
-      const lower = item.toLowerCase();
-      let priority: "high" | "medium" | "low" = "medium";
-      let minutes = 45;
-      let timeSlot: "Morning" | "Afternoon" | "Evening" = idx % 3 === 0 ? "Morning" : (idx % 3 === 1 ? "Afternoon" : "Evening");
-
-      if (lower.includes("exam") || lower.includes("paper") || lower.includes("test") || lower.includes("urgent") || lower.includes("calculus")) {
-        priority = "high";
-        minutes = 60;
-      } else if (lower.includes("read") || lower.includes("review") || lower.includes("quick") || lower.includes("organize")) {
-        priority = "low";
-        minutes = 30;
-      }
-
-      return {
-        id: `task_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
-        title: item.slice(0, 150),
-        priority,
-        estimatedMinutes: minutes,
-        timeSlot,
-        completed: false,
-        notes: `Focus deeply on ${item.slice(0, 50)} without distractions.`,
-        actionSteps: [
-          `Gather all notes and reference materials`,
-          `Complete primary problem set or revision targets`,
-          `Verify solutions and consolidate key concepts`
-        ],
-        createdAt: new Date().toISOString()
-      };
-    });
-
-    return res.json({ tasks: parsedTasks });
+    // No AI key (or the call failed): split the text locally, the same way the deployed site does.
+    return res.json({ tasks: planLocally(taskInput), source: "local" });
   } catch (err: any) {
     console.error("[PLAN TASKS ERROR]", err?.message || err);
     return res.status(500).json({ error: err?.message || "Failed to generate daily plan" });
@@ -1412,26 +1380,14 @@ Communication rules:
       }
     }
 
-    // High quality intelligent response fallback so the user NEVER encounters a connection hitch
-    const lastUserMsg = [...sanitizedContents].reverse().find(c => c.role === "user")?.parts[0]?.text?.toLowerCase() || "";
-    
-    let smartReply = "Hello! I am your Engez Daily Planner Gemini. How can I assist you with scheduling your tasks, prioritizing subjects, or locking in your focus today?";
-
-    if (lastUserMsg === "hi" || lastUserMsg === "hello" || lastUserMsg.includes("hey") || lastUserMsg.includes("salam")) {
-      smartReply = "Salam! Great to see you. What tasks or subjects are you tackling today? You can type them out in the planner or click the microphone to speak, and I'll schedule them into clear, prioritized study blocks.";
-    } else if (lastUserMsg.includes("priority") || lastUserMsg.includes("first") || lastUserMsg.includes("start")) {
-      smartReply = "A strong rule of thumb: start with your highest-cognitive load task in the morning when your mental clarity is highest. Schedule a dedicated 45 to 60-minute focus session for it before moving to lighter review tasks.";
-    } else if (lastUserMsg.includes("time") || lastUserMsg.includes("how long")) {
-      smartReply = "For high-yield study, keep deep problem-solving sessions between 45 and 75 minutes. Light reading or quick admin can be grouped into 20-30 minute blocks.";
-    } else {
-      smartReply = `I'm here to help you structure your day! For your current goals, prioritize high-impact exam prep and assign dedicated focus blocks in your planner. Let me know which task you'd like to tackle first!`;
-    }
-
-    return res.json({ reply: smartReply });
+    // No AI key (or the call failed): answer from a few practical rules, the same way the deployed site does.
+    const lastUserMsg = [...sanitizedContents].reverse().find(c => c.role === "user")?.parts[0]?.text || "";
+    return res.json({ reply: localCoachReply(lastUserMsg), source: "local" });
   } catch (err: any) {
     console.error("[PLANNER CHAT ERROR]", err?.message || err);
     return res.json({
-      reply: "Hello! I am your Daily Planner Gemini. Let's conquer your study goals today. What subject would you like to start with?"
+      reply: "I could not answer just now. Try again in a moment.",
+      source: "local"
     });
   }
 });

@@ -1,126 +1,90 @@
 import React, { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { Award, CheckCircle, Sparkles, X, Flame } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { X } from "lucide-react";
+import { PenTick } from "./ui/pen";
+import { EASE, scrimVariants } from "../lib/motion";
 
 interface CelebrationProps {
   isVisible: boolean;
   onClose: () => void;
 }
 
-export default function Celebration({ isVisible, onClose }: CelebrationProps) {
-  const [arabicTextIndex, setArabicTextIndex] = useState(0);
+const ARABIC_LINES = ["أحسنت", "شغل ممتاز", "كمّل بنفس الحماس"];
 
-  const celebratoryTexts = [
-    { ar: "شاطوووور! 🏆", en: "Excellent work! Keep climbing, ya basha!" },
-    { ar: "إنجز نفسك.. يا بطل! 💪", en: "Finish early, play harder. You are unstoppable!" },
-    { ar: "القمة بإذن الله 🚀", en: "The top awaits. Success is a decision!" },
-    { ar: "الله ينور عليك يا فنان! ✨", en: "Absolutely marvelous calculation speed!" },
-    { ar: "وحش الإمتحانات 🎯", en: "You are mastering those Cambridge structures!" }
-  ];
+/** Shown when a focus session finishes. Quiet: one drawn tick, one line, one button. */
+export default function Celebration({ isVisible, onClose }: CelebrationProps) {
+  const [line, setLine] = useState(0);
+  const [tick, setTick] = useState(false);
 
   useEffect(() => {
     if (isVisible) {
-      // Pick a random motivation combo
-      const randomIdx = Math.floor(Math.random() * celebratoryTexts.length);
-      setArabicTextIndex(randomIdx);
+      setLine(Math.floor(Math.random() * ARABIC_LINES.length));
+      const t = window.setTimeout(() => setTick(true), 250);
+      return () => window.clearTimeout(t);
     }
+    setTick(false);
   }, [isVisible]);
+
+  useEffect(() => {
+    if (!isVisible) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isVisible, onClose]);
 
   return (
     <AnimatePresence>
       {isVisible && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          {/* Confetti simulation elements */}
-          <div className="absolute inset-0 pointer-events-none overflow-hidden">
-            {[...Array(30)].map((_, i) => (
-              <motion.div
-                key={i}
-                initial={{ 
-                  opacity: 1, 
-                  y: -50, 
-                  x: Math.random() * window.innerWidth,
-                  rotate: 0,
-                  scale: Math.random() * 0.8 + 0.4 
-                }}
-                animate={{ 
-                  y: window.innerHeight + 100,
-                  rotate: Math.random() * 360 + 360,
-                  opacity: [1, 1, 0]
-                }}
-                transition={{ 
-                  duration: Math.random() * 3 + 2, 
-                  ease: "easeOut",
-                  repeat: Infinity,
-                  repeatDelay: Math.random() * 2
-                }}
-                className={`absolute w-3 h-3 rounded-full ${
-                  i % 3 === 0 ? "bg-indigo-500" : i % 3 === 1 ? "bg-emerald-400" : "bg-yellow-400"
-                }`}
-              />
-            ))}
-          </div>
-
+        <motion.div
+          variants={scrimVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/55 p-4"
+        >
           <motion.div
-            initial={{ scale: 0.9, opacity: 0, y: 20 }}
-            animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.9, opacity: 0, y: 20 }}
-            className="w-full max-w-md bg-[#0F1422] rounded-3xl border border-white/10 p-6 text-center relative overflow-hidden shadow-2xl shadow-indigo-500/10"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="celebration-title"
+            initial={{ opacity: 0, y: 14, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.34, ease: EASE } }}
+            exit={{ opacity: 0, y: 8, scale: 0.985, transition: { duration: 0.16, ease: EASE } }}
+            className="relative w-full max-w-sm rounded-2xl border border-line-strong bg-card p-7 text-center shadow-lg"
           >
-            {/* Soft decorative background glow */}
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-48 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-
-            {/* Corner Close Button */}
             <button
+              type="button"
               onClick={onClose}
               id="celebrity-close-btn"
-              className="absolute top-4 right-4 p-1.5 rounded-lg hover:bg-white/5 text-slate-400 hover:text-white transition cursor-pointer"
+              className="absolute right-3 top-3 grid size-9 place-items-center rounded-lg text-ink-3 transition-colors duration-150 hover:bg-well hover:text-ink"
+              aria-label="Close"
             >
               <X size={16} />
             </button>
 
-            {/* Icon Block */}
-            <div className="mx-auto w-16 h-16 rounded-2xl bg-indigo-600/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 mb-5 animate-bounce">
-              <Award size={32} />
+            <div className="mx-auto grid size-16 place-items-center rounded-full border border-accent/30 bg-accent-soft">
+              <PenTick show={tick} className="size-9" />
             </div>
 
-            {/* Main Header Content */}
-            <span className="text-[10px] font-mono uppercase tracking-widest text-indigo-400 bg-indigo-950/40 px-3 py-1 rounded-full border border-indigo-900/40">
-              ACADEMIC REWARD EARNED
-            </span>
-
-            {/* Large Arabic text display with gorgeous styling */}
-            <h2 className="text-3xl font-black text-white tracking-wide mt-4 mb-2" style={{ fontFamily: "'Tajawal', sans-serif" }}>
-              {celebratoryTexts[arabicTextIndex].ar}
+            <h2 id="celebration-title" className="mt-5 font-serif text-[26px] font-normal leading-tight text-ink">
+              Session complete
             </h2>
-
-            {/* English companion description */}
-            <p className="text-sm text-slate-400 font-medium leading-relaxed max-w-sm mx-auto mb-6">
-              {celebratoryTexts[arabicTextIndex].en}
+            <p className="mt-1 font-arabic text-base text-accent-text">{ARABIC_LINES[line]}</p>
+            <p className="mx-auto mt-3 max-w-[30ch] text-sm leading-relaxed text-ink-2">
+              That counts toward your streak. Take a short break, then pick the next task.
             </p>
 
-            {/* Session Milestone Indicator */}
-            <div className="bg-[#151D33] border border-white/5 p-4 rounded-2xl flex items-center justify-center gap-4 mb-6">
-              <div className="flex items-center gap-1.5 text-emerald-400 font-extrabold text-sm">
-                <Flame size={16} className="animate-pulse" />
-                <span>Focus Session Complete!</span>
-              </div>
-              <div className="w-1 h-4 bg-white/10" />
-              <div className="text-xs text-slate-300 font-mono">
-                Syllabus streak active 🔥
-              </div>
-            </div>
-
-            {/* CTA Close Button */}
             <button
+              type="button"
               onClick={onClose}
               id="celebrity-continue-btn"
-              className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-mono font-bold tracking-wider uppercase transition-all glow-indigo cursor-pointer flex items-center justify-center gap-2"
+              className="mt-6 h-11 w-full rounded-lg bg-accent text-sm font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover active:scale-[0.99]"
             >
-              <Sparkles size={14} />
-              <span>Yalla, Keep studying!</span>
+              Keep going
             </button>
           </motion.div>
-        </div>
+        </motion.div>
       )}
     </AnimatePresence>
   );

@@ -204,24 +204,24 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
       <div
         ref={modalContainerRef}
         id="file-preview-modal-container"
-        className={`w-full max-w-5xl flex flex-col rounded-2xl border shadow-2xl overflow-hidden transition-all duration-200 ${
+        className={`w-full max-w-5xl flex flex-col rounded-2xl border shadow-2xl overflow-hidden transition duration-200 ${
           isFullScreen ? "fixed inset-2 max-w-none h-[calc(100vh-16px)] z-50" : "max-h-[90vh] h-[85vh]"
-        } ${isLight ? "bg-[#FFFFFF] border-[#E8D7C9] text-[#1D1D1B]" : "bg-[#0F1422] border-white/10 text-white"}`}
+        } ${isLight ? "bg-card border-line text-ink" : "bg-card border-line text-ink"}`}
       >
         {/* Header Bar */}
         <div
           id="file-preview-modal-header"
           className={`px-4 py-3 border-b flex items-center justify-between gap-3 shrink-0 ${
-            isLight ? "bg-[#FAF9F5] border-[#E8D7C9]" : "bg-[#141A2D] border-white/10"
+            isLight ? "bg-well border-line" : "bg-well border-ink/10"
           }`}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#C96F55]/10 text-[#C96F55] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-accent/10 text-accent-text flex items-center justify-center shrink-0">
               <FileText size={18} />
             </div>
             <div className="truncate">
               <h2 className="text-sm font-bold truncate">{file.name}</h2>
-              <div className="flex items-center gap-2 text-[11px] text-[#77736B]">
+              <div className="flex items-center gap-2 text-xs text-ink-3">
                 <span className="uppercase font-mono font-semibold">
                   {isPdf ? "PDF Document" : isImage ? "Image Scan" : "Text Document"}
                 </span>
@@ -234,7 +234,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                 {isPdf && totalPages > 1 && (
                   <>
                     <span>•</span>
-                    <span className="font-mono text-[#C96F55] font-semibold">
+                    <span className="font-mono text-accent-text font-semibold">
                       Page {currentPage} of {totalPages}
                     </span>
                   </>
@@ -247,24 +247,24 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
           <div className="flex items-center gap-1.5 shrink-0">
             {/* Zoom Controls */}
             {(isPdf || isImage) && (
-              <div className="hidden sm:flex items-center gap-1 mr-2 px-2 py-1 rounded-lg border border-[#E8D7C9] bg-[#FAF9F5]">
+              <div className="hidden sm:flex items-center gap-1 mr-2 px-2 py-1 rounded-lg border border-line bg-well">
                 <button
                   type="button"
                   id="preview-zoom-out-btn"
                   onClick={() => setZoomLevel((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}
-                  className="p-1 rounded text-[#77736B] hover:text-[#1D1D1B] cursor-pointer"
+                  className="p-1 rounded text-ink-3 hover:text-ink cursor-pointer"
                   title="Zoom Out"
                 >
                   <ZoomOut size={14} />
                 </button>
-                <span className="text-[11px] font-mono px-1.5 min-w-[42px] text-center font-bold">
+                <span className="text-xs font-mono px-1.5 min-w-[42px] text-center font-bold">
                   {Math.round(zoomLevel * 100)}%
                 </span>
                 <button
                   type="button"
                   id="preview-zoom-in-btn"
                   onClick={() => setZoomLevel((z) => Math.min(2.5, +(z + 0.25).toFixed(2)))}
-                  className="p-1 rounded text-[#77736B] hover:text-[#1D1D1B] cursor-pointer"
+                  className="p-1 rounded text-ink-3 hover:text-ink cursor-pointer"
                   title="Zoom In"
                 >
                   <ZoomIn size={14} />
@@ -280,13 +280,13 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                 onClick={() => setRotation((r) => (r + 90) % 360)}
                 className={`p-2 rounded-xl border text-xs flex items-center gap-1 cursor-pointer transition ${
                   isLight
-                    ? "border-[#E8D7C9] bg-[#FAF9F5] text-[#1D1D1B] hover:bg-[#F5F3EC]"
-                    : "border-white/10 bg-white/5 text-slate-200 hover:bg-white/10"
+                    ? "border-line bg-well text-ink hover:bg-raised"
+                    : "border-ink/10 bg-ink/5 text-ink hover:bg-ink/10"
                 }`}
                 title="Rotate 90° Clockwise"
               >
                 <RotateCw size={14} />
-                <span className="hidden md:inline font-mono text-[11px] font-medium">{rotation}°</span>
+                <span className="hidden md:inline font-mono text-xs font-medium">{rotation}°</span>
               </button>
             )}
 
@@ -308,15 +308,15 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                   }}
                   className={`p-2 rounded-xl border text-xs flex items-center gap-1 cursor-pointer transition ${
                     imageFilter !== "none"
-                      ? "border-[#C96F55] bg-[#FFF1EC] text-[#C96F55]"
+                      ? "border-accent/50 bg-accent-soft text-accent-text"
                       : isLight
-                        ? "border-[#E8D7C9] bg-[#FAF9F5] text-[#77736B] hover:text-[#1D1D1B]"
-                        : "border-white/10 bg-white/5 text-slate-300"
+                        ? "border-line bg-well text-ink-3 hover:text-ink"
+                        : "border-ink/10 bg-ink/5 text-ink-2"
                   }`}
                   title="Filter handwriting clarity"
                 >
                   <Sparkles size={14} />
-                  <span className="hidden md:inline font-mono text-[11px] capitalize">
+                  <span className="hidden md:inline font-mono text-xs capitalize">
                     {imageFilter === "none" ? "Filter" : imageFilter.replace("_", " ")}
                   </span>
                 </button>
@@ -331,15 +331,15 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                 onClick={handleCopyText}
                 className={`p-2 rounded-xl border text-xs flex items-center gap-1 cursor-pointer transition ${
                   copiedText
-                    ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                    ? "border-ok/40 bg-ok-soft text-ok-text"
                     : isLight
-                      ? "border-[#E8D7C9] bg-[#FAF9F5] text-[#1D1D1B] hover:bg-[#F5F3EC]"
-                      : "border-white/10 bg-white/5 text-slate-200"
+                      ? "border-line bg-well text-ink hover:bg-raised"
+                      : "border-ink/10 bg-ink/5 text-ink"
                 }`}
                 title="Copy content"
               >
                 {copiedText ? <Check size={14} /> : <Copy size={14} />}
-                <span className="hidden md:inline font-mono text-[11px]">{copiedText ? "Copied" : "Copy"}</span>
+                <span className="hidden md:inline font-mono text-xs">{copiedText ? "Copied" : "Copy"}</span>
               </button>
             )}
 
@@ -350,8 +350,8 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
               onClick={handleDownload}
               className={`p-2 rounded-xl border text-xs flex items-center gap-1 cursor-pointer transition ${
                 isLight
-                  ? "border-[#E8D7C9] bg-[#FAF9F5] text-[#1D1D1B] hover:bg-[#F5F3EC]"
-                  : "border-white/10 bg-white/5 text-slate-200 hover:bg-white/10"
+                  ? "border-line bg-well text-ink hover:bg-raised"
+                  : "border-ink/10 bg-ink/5 text-ink hover:bg-ink/10"
               }`}
               title="Download or save file"
             >
@@ -365,8 +365,8 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
               onClick={() => setIsFullScreen((prev) => !prev)}
               className={`p-2 rounded-xl border text-xs flex items-center gap-1 cursor-pointer transition ${
                 isLight
-                  ? "border-[#E8D7C9] bg-[#FAF9F5] text-[#1D1D1B] hover:bg-[#F5F3EC]"
-                  : "border-white/10 bg-white/5 text-slate-200 hover:bg-white/10"
+                  ? "border-line bg-well text-ink hover:bg-raised"
+                  : "border-ink/10 bg-ink/5 text-ink hover:bg-ink/10"
               }`}
               title={isFullScreen ? "Exit Fullscreen" : "Fullscreen"}
             >
@@ -378,7 +378,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
               type="button"
               id="preview-close-btn"
               onClick={onClose}
-              className="p-2 rounded-xl border border-transparent text-[#77736B] hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition ml-1"
+              className="p-2 rounded-xl border border-transparent text-ink-3 hover:text-bad-text hover:bg-bad-soft cursor-pointer transition ml-1"
               title="Close Preview (Esc)"
             >
               <X size={18} />
@@ -389,12 +389,12 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
         {/* Modal Body Canvas / Document View */}
         <div
           id="file-preview-modal-body"
-          className="flex-1 overflow-auto p-4 flex items-center justify-center relative bg-[#EFECE6]/40 select-none"
+          className="flex-1 overflow-auto p-4 flex items-center justify-center relative bg-raised/40 select-none"
         >
           {isLoading && (
-            <div className="absolute inset-0 bg-white/70 backdrop-blur-xs flex flex-col items-center justify-center z-10 gap-2">
-              <div className="w-8 h-8 border-3 border-[#C96F55] border-t-transparent rounded-full animate-spin" />
-              <p className="text-xs font-mono font-semibold text-[#1D1D1B]">Loading file preview...</p>
+            <div className="absolute inset-0 bg-card/70 backdrop-blur-xs flex flex-col items-center justify-center z-10 gap-2">
+              <div className="w-8 h-8 border-3 border-accent/50 border-t-transparent rounded-full animate-spin" />
+              <p className="text-xs font-mono font-semibold text-ink">Loading file preview...</p>
             </div>
           )}
 
@@ -402,16 +402,16 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
           {isPdf ? (
             <div className="flex flex-col items-center justify-center max-w-full my-auto">
               {pdfRenderError ? (
-                <div className="p-6 text-center max-w-md bg-white rounded-xl border border-amber-300 shadow-sm">
-                  <FileText size={36} className="text-[#C96F55] mx-auto mb-2" />
-                  <p className="text-xs font-bold text-[#1D1D1B]">{file.name}</p>
-                  <p className="text-[11px] text-[#77736B] mt-1 mb-3">{pdfRenderError}</p>
+                <div className="p-6 text-center max-w-md bg-card rounded-xl border border-warn/30 shadow-sm">
+                  <FileText size={36} className="text-accent-text mx-auto mb-2" />
+                  <p className="text-xs font-bold text-ink">{file.name}</p>
+                  <p className="text-xs text-ink-3 mt-1 mb-3">{pdfRenderError}</p>
                   {file.previewUrl && (
                     <a
                       href={dataUrlToBlobUrl(file.previewUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-4 py-2 rounded-xl bg-[#C96F55] text-white text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#b55d44] transition"
+                      className="px-4 py-2 rounded-xl bg-accent text-on-accent text-xs font-bold inline-flex items-center gap-1.5 hover:bg-accent-hover transition"
                     >
                       <Eye size={13} />
                       <span>Open PDF in new tab</span>
@@ -419,7 +419,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="relative shadow-lg rounded-lg overflow-hidden border border-[#E8D7C9] bg-white transition-transform duration-150">
+                <div className="relative shadow-lg rounded-lg overflow-hidden border border-line bg-card transition-transform duration-150">
                   <canvas ref={canvasRef} className="max-w-full h-auto block" />
                 </div>
               )}
@@ -430,7 +430,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
               <img
                 src={file.previewUrl || file.base64}
                 alt={file.name}
-                className="max-w-full max-h-[72vh] object-contain rounded-lg shadow-md border border-[#E8D7C9] transition-all duration-200"
+                className="max-w-full max-h-[72vh] object-contain rounded-lg shadow-md border border-line transition duration-200"
                 style={{
                   transform: `rotate(${rotation}deg) scale(${zoomLevel})`,
                   filter:
@@ -447,24 +447,24 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
             </div>
           ) : isText ? (
             /* 3. Text / Markdown / Code View */
-            <div className="w-full max-w-3xl h-full flex flex-col bg-white rounded-xl border border-[#E8D7C9] shadow-xs overflow-hidden">
-              <div className="px-4 py-2 border-b border-[#E8D7C9] bg-[#FAF9F5] flex items-center justify-between text-[11px] font-mono text-[#77736B]">
+            <div className="w-full max-w-3xl h-full flex flex-col bg-card rounded-xl border border-line shadow-xs overflow-hidden">
+              <div className="px-4 py-2 border-b border-line bg-well flex items-center justify-between text-xs font-mono text-ink-3">
                 <span>Document Text Preview</span>
                 <span>{file.content ? `${file.content.length} characters` : ""}</span>
               </div>
-              <div className="flex-1 overflow-auto p-4 font-mono text-xs text-[#1D1D1B] whitespace-pre-wrap leading-relaxed select-text">
+              <div className="flex-1 overflow-auto p-4 font-mono text-xs text-ink whitespace-pre-wrap leading-relaxed select-text">
                 {file.content || "Empty document"}
               </div>
             </div>
           ) : (
-            <div className="p-8 text-center bg-white rounded-xl border border-[#E8D7C9]">
-              <FileText size={40} className="text-[#C96F55] mx-auto mb-2" />
-              <p className="text-sm font-bold text-[#1D1D1B]">{file.name}</p>
-              <p className="text-xs text-[#77736B] mt-1">Binary file preview not directly supported.</p>
+            <div className="p-8 text-center bg-card rounded-xl border border-line">
+              <FileText size={40} className="text-accent-text mx-auto mb-2" />
+              <p className="text-sm font-bold text-ink">{file.name}</p>
+              <p className="text-xs text-ink-3 mt-1">Binary file preview not directly supported.</p>
               <button
                 type="button"
                 onClick={handleDownload}
-                className="mt-3 px-4 py-2 rounded-xl bg-[#C96F55] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                className="mt-3 px-4 py-2 rounded-xl bg-accent text-on-accent text-xs font-bold inline-flex items-center gap-1.5"
               >
                 <Download size={13} />
                 <span>Download file</span>
@@ -478,7 +478,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
           <div
             id="file-preview-modal-footer"
             className={`px-4 py-2.5 border-t flex items-center justify-between shrink-0 ${
-              isLight ? "bg-[#FAF9F5] border-[#E8D7C9]" : "bg-[#141A2D] border-white/10"
+              isLight ? "bg-well border-line" : "bg-well border-ink/10"
             }`}
           >
             <div className="flex items-center gap-2">
@@ -487,9 +487,9 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                 id="preview-prev-page-btn"
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                 disabled={currentPage <= 1}
-                className="px-3 py-1.5 rounded-lg border border-[#E8D7C9] text-xs font-bold flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#F5F3EC] cursor-pointer text-[#C96F55]"
+                className="px-3 py-1.5 rounded-lg border border-line text-xs font-bold flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-raised cursor-pointer text-accent-text"
               >
-                <ChevronLeft size={14} className="text-[#C96F55]" />
+                <ChevronLeft size={14} className="text-accent-text" />
                 <span>Previous</span>
               </button>
               <button
@@ -497,20 +497,20 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                 id="preview-next-page-btn"
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                 disabled={currentPage >= totalPages}
-                className="px-3 py-1.5 rounded-lg border border-[#E8D7C9] text-xs font-bold flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#F5F3EC] cursor-pointer text-[#C96F55]"
+                className="px-3 py-1.5 rounded-lg border border-line text-xs font-bold flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-raised cursor-pointer text-accent-text"
               >
                 <span>Next</span>
-                <ChevronRight size={14} className="text-[#C96F55]" />
+                <ChevronRight size={14} className="text-accent-text" />
               </button>
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs font-mono text-[#77736B]">Jump to:</span>
+              <span className="text-xs font-mono text-ink-3">Jump to:</span>
               <select
                 id="preview-page-select"
                 value={currentPage}
                 onChange={(e) => setCurrentPage(Number(e.target.value))}
-                className="px-2 py-1 rounded-lg border border-[#E8D7C9] text-xs font-mono font-bold bg-white text-[#1D1D1B]"
+                className="px-2 py-1 rounded-lg border border-line text-xs font-mono font-bold bg-card text-ink"
               >
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
                   <option key={num} value={num}>
