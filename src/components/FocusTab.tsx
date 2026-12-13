@@ -104,7 +104,7 @@ function FlipCard({ value, label, dim }: { value: string; label: string; dim: bo
     return () => clearTimeout(t);
   }, [value, cur]);
 
-  const face = "absolute inset-x-0 overflow-hidden border-x border-accent/40";
+  const face = "absolute inset-x-0 overflow-hidden border-x border-line-strong";
   const digits = (v: string) => (
     <span className="font-timer block w-full text-center leading-none tabular-nums">{v}</span>
   );
@@ -113,7 +113,7 @@ function FlipCard({ value, label, dim }: { value: string; label: string; dim: bo
     <div className="flex flex-col items-center gap-[0.12em]">
       <div
         className={`relative select-none ${dim ? "text-ink-2" : "text-ink"}`}
-        style={{ width: "1.55em", height: "1.75em", perspective: "1000px", fontSize: "1em", filter: "drop-shadow(0 0 0.18em color-mix(in srgb, var(--accent) 28%, transparent))" }}
+        style={{ width: "1.55em", height: "1.75em", perspective: "1000px", fontSize: "1em", filter: "drop-shadow(0 0.04em 0.1em var(--sh-drop))" }}
       >
         {/* upper half: the new value */}
         <div className={`${face} top-0 h-1/2 rounded-t-[0.2em] border-t bg-card`}>

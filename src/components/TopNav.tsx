@@ -99,6 +99,15 @@ export default function TopNav({
     };
   }, [menuOpen]);
 
+  // The bar lifts off the page once the content scrolls under it.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   const go = (id: string) => {
     setMenuOpen(false);
     onTabChange(id);
@@ -112,7 +121,11 @@ export default function TopNav({
     "grid size-9 place-items-center rounded-lg text-ink-2 transition-colors duration-150 hover:bg-well hover:text-ink";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-canvas">
+    <header
+      className={`sticky top-0 z-40 border-b bg-canvas transition-[box-shadow,border-color] duration-200 ${
+        scrolled ? "border-line-strong shadow-md" : "border-line"
+      }`}
+    >
       <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center gap-2 px-4 sm:px-6">
         {/* Brand */}
         <button

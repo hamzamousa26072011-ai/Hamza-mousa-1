@@ -1414,7 +1414,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
         }
         #ai-examiner .ex-arc {
           stroke: #fff;
-          filter: drop-shadow(0 0 8px var(--c));
+          filter: none;
           transition: stroke-dashoffset 1.6s cubic-bezier(0.2, 0.8, 0.2, 1);
         }
         #ai-examiner .ex-pc {

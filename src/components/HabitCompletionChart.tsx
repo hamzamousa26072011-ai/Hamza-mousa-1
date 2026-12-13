@@ -144,7 +144,7 @@ export default function HabitCompletionChart({
 
     return (
       <div
-        className={`p-3 rounded-xl border shadow-xl backdrop-blur-md text-xs z-50 min-w-[200px] max-w-[280px] transition ${
+        className={`p-3 rounded-xl border shadow-pop text-xs z-50 min-w-[200px] max-w-[280px] transition ${
           isLight
             ? "bg-card/95 border-line text-ink shadow-sm/10"
             : "bg-well/95 border-line text-ink shadow-black/40"

@@ -99,14 +99,50 @@ function Card({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.38, ease: EASE, delay: 0.04 + index * 0.05 }}
-      className={`rounded-2xl border border-line bg-card p-5 ${className}`}
+      className={`panel flex flex-col rounded-2xl border border-line bg-card p-5 sm:p-6 ${className}`}
     >
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold text-ink">{title}</h2>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold text-ink">{title}</h2>
         {aside}
       </div>
       {children}
     </motion.section>
+  );
+}
+
+function StatTile({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  onClick,
+  index,
+}: {
+  label: string;
+  value: React.ReactNode;
+  hint: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  onClick: () => void;
+  index: number;
+}) {
+  return (
+    <motion.button
+      type="button"
+      onClick={onClick}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.36, ease: EASE, delay: index * 0.04 }}
+      className="panel group flex min-h-[112px] flex-col justify-between rounded-2xl border border-line bg-card p-4 text-left sm:p-5"
+    >
+      <span className="flex items-center justify-between gap-2 text-[13px] text-ink-2">
+        {label}
+        <Icon size={16} className="shrink-0 text-ink-3 transition-colors duration-200 group-hover:text-accent-text" />
+      </span>
+      <span>
+        <span className="block font-serif text-[32px] font-normal leading-none text-ink tabular">{value}</span>
+        <span className="mt-1.5 block truncate text-xs text-ink-3">{hint}</span>
+      </span>
+    </motion.button>
   );
 }
 
@@ -123,7 +159,32 @@ function TextLink({ children, onClick }: { children: React.ReactNode; onClick: (
   );
 }
 
-function EmptyState({ title, body, action }: { title: string; body: string; action: React.ReactNode }) {
+function EmptyState({
+  title,
+  body,
+  action,
+  icon: Icon,
+}: {
+  title: string;
+  body: string;
+  action: React.ReactNode;
+  icon?: React.ComponentType<{ size?: number; className?: string }>;
+}) {
+  if (Icon) {
+    // Centred version for a large card, so the space reads as intentional.
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-line-strong px-6 py-10 text-center">
+        <span className="grid size-11 place-items-center rounded-xl bg-well text-accent-text">
+          <Icon size={20} />
+        </span>
+        <div>
+          <p className="text-[15px] font-medium text-ink">{title}</p>
+          <p className="mx-auto mt-1 max-w-[40ch] text-[13px] leading-relaxed text-ink-3">{body}</p>
+        </div>
+        {action}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col items-start gap-3 py-2">
       <div>
@@ -246,6 +307,42 @@ export default function DashboardTab({
         }
       />
 
+      {/* At a glance */}
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <StatTile
+          index={0}
+          label="Tasks today"
+          icon={ListChecks}
+          value={plannerTasks.length ? `${doneCount}/${plannerTasks.length}` : "0"}
+          hint={plannerTasks.length ? (leftCount ? `${leftCount} left to do` : "All done") : "Nothing planned yet"}
+          onClick={() => onNavigateTab("planner")}
+        />
+        <StatTile
+          index={1}
+          label="Next exam"
+          icon={CalendarClock}
+          value={daysToExam === null ? "–" : examWord ?? daysToExam}
+          hint={upcoming ? (examWord ? (upcoming.exam.title || upcoming.exam.subject || "Exam") : `days to ${upcoming.exam.title || upcoming.exam.subject || "your exam"}`) : "No exam added"}
+          onClick={() => onNavigateTab("countdown")}
+        />
+        <StatTile
+          index={2}
+          label="Focus this week"
+          icon={Play}
+          value={weekLabel}
+          hint={`${focusSessionsCount} ${focusSessionsCount === 1 ? "session" : "sessions"}`}
+          onClick={() => onNavigateTab("focus")}
+        />
+        <StatTile
+          index={3}
+          label="Day streak"
+          icon={CalendarCheck}
+          value={<CountUp value={streak} />}
+          hint={streak ? "Keep it going today" : "Study today to start one"}
+          onClick={() => onNavigateTab("habits")}
+        />
+      </div>
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Today's tasks */}
         <Card
@@ -262,11 +359,12 @@ export default function DashboardTab({
         >
           {plannerTasks.length === 0 ? (
             <EmptyState
+              icon={ListChecks}
               title="Nothing planned yet"
               body="Type or speak what you need to study. The planner splits it into tasks and fits them into your day."
               action={
-                <button type="button" onClick={() => onNavigateTab("planner")} className={secondaryButton}>
-                  <ListChecks size={15} />
+                <button type="button" onClick={() => onNavigateTab("planner")} className={primaryButton}>
+                  <Plus size={15} />
                   Plan your day
                 </button>
               }
@@ -427,7 +525,7 @@ export default function DashboardTab({
         <Card
           title="Habits today"
           index={3}
-          className="lg:col-span-5"
+          className="lg:col-span-7"
           aside={
             habits.length > 0 ? (
               <span className="text-[13px] text-ink-3 tabular">
@@ -476,27 +574,9 @@ export default function DashboardTab({
           )}
         </Card>
 
-        {/* This week */}
-        <Card title="This week" index={4} className="lg:col-span-4">
-          <dl className="grid grid-cols-1 divide-y divide-line">
-            {[
-              { label: "Focus time", value: weekLabel, raw: null as number | null },
-              { label: "Day streak", value: String(streak), raw: streak },
-              { label: "Focus sessions", value: String(focusSessionsCount), raw: focusSessionsCount },
-            ].map((s) => (
-              <div key={s.label} className="flex items-baseline justify-between py-3 first:pt-1 last:pb-1">
-                <dt className="text-[13px] text-ink-2">{s.label}</dt>
-                <dd className="font-serif text-[30px] font-normal leading-none text-ink">
-                  {s.raw !== null ? <CountUp value={s.raw} /> : <span className="tabular">{s.value}</span>}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </Card>
-
         {/* Quick links */}
-        <Card title="Jump to" index={5} className="lg:col-span-3">
-          <ul className="-mx-2 flex flex-col">
+        <Card title="Jump to" index={4} className="lg:col-span-5">
+          <ul className="grid grid-cols-2 gap-2">
             {[
               { id: "scholar", label: "Mark a past paper", icon: GraduationCap },
               { id: "countdown", label: "Exam countdown", icon: CalendarClock },
@@ -509,11 +589,10 @@ export default function DashboardTab({
                   <button
                     type="button"
                     onClick={() => onNavigateTab(l.id)}
-                    className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-[14px] text-ink-2 transition-colors duration-150 hover:bg-well hover:text-ink"
+                    className="flex min-h-[72px] w-full flex-col items-start justify-between gap-2 rounded-xl border border-line bg-well/60 p-3 text-left text-[13px] font-medium text-ink-2 transition-colors duration-150 hover:border-line-strong hover:bg-well hover:text-ink"
                   >
-                    <Icon size={16} className="shrink-0 text-ink-3" />
-                    <span className="flex-1 truncate">{l.label}</span>
-                    <ChevronRight size={14} className="shrink-0 text-ink-3" />
+                    <Icon size={16} className="shrink-0 text-accent-text" />
+                    <span className="w-full truncate">{l.label}</span>
                   </button>
                 </li>
               );
