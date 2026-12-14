@@ -725,10 +725,7 @@ export default function FriendsTab({
         </div>
       )}
 
-      {/* 2. SEND FRIEND REQUEST (BY 5-DIGIT CODE OR @USERNAME) */}
-      <div className={`p-5 sm:p-6 rounded-3xl border shadow-xs space-y-4 ${
-        isLight ? "bg-card border-line" : "bg-canvas/85 border-ink/10 backdrop-blur-xl"
-      }`}>
+      <div className="p-5 sm:p-6 rounded-3xl border bg-card border-line elevation-surface space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className={`w-9 h-9 rounded-2xl ${
@@ -769,11 +766,7 @@ export default function FriendsTab({
           <button
             type="submit"
             disabled={!addFriendInput.trim() || isSendingRequest}
-            className={`w-full sm:w-auto px-6 py-3 rounded-2xl text-xs sm:text-sm font-bold text-ink transition flex items-center justify-center gap-2 cursor-pointer shadow-xs active:scale-[0.98] ${
-              isLight 
-                ? "bg-accent hover:bg-accent-hover shadow-md shadow-sm/20" 
-                : "bg-accent hover:bg-accent-hover shadow-lg shadow-sm/30"
-            } disabled:opacity-50`}
+            className="w-full sm:w-auto px-6 py-3 rounded-2xl text-xs sm:text-sm font-bold text-on-accent bg-accent hover:bg-accent-hover elevation-control transition flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-50"
           >
             {isSendingRequest ? (
               <>
@@ -790,10 +783,7 @@ export default function FriendsTab({
         </form>
       </div>
 
-      {/* 3. INCOMING FRIEND REQUESTS (REAL CROSS-USER ACCEPTANCE) */}
-      <div className={`p-5 sm:p-6 rounded-3xl border shadow-xs space-y-4 ${
-        isLight ? "bg-card border-line" : "bg-canvas/85 border-ink/10 backdrop-blur-xl"
-      }`}>
+      <div className="p-5 sm:p-6 rounded-3xl border bg-card border-line elevation-surface space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className={`w-9 h-9 rounded-2xl ${
@@ -920,10 +910,7 @@ export default function FriendsTab({
         )}
       </div>
 
-      {/* 4. STUDY ROOMS & WEEKLY LEADERBOARD ("Create a room and add people to it") */}
-      <div className={`p-5 sm:p-7 rounded-3xl border shadow-xs space-y-6 ${
-        isLight ? "bg-card border-line" : "bg-canvas/85 border-ink/10 backdrop-blur-xl"
-      }`}>
+      <div className="p-5 sm:p-7 rounded-3xl border bg-card border-line elevation-surface space-y-6">
         
         {/* ROOM TABS & ACTIONS */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-black/5 dark:border-ink/10">
@@ -936,9 +923,7 @@ export default function FriendsTab({
                   onClick={() => setSelectedGroupId(group.id)}
                   className={`px-4 py-2 rounded-2xl text-xs font-bold transition flex items-center gap-2 cursor-pointer shrink-0 ${
                     isSelected
-                      ? isLight
-                        ? "bg-accent text-on-accent shadow-xs"
-                        : "bg-accent text-on-accent shadow-xs"
+                      ? "bg-accent text-on-accent shadow-control"
                       : isLight
                         ? "bg-well border border-line text-ink-3 hover:text-ink"
                         : "bg-well border border-ink/10 text-ink-2 hover:text-ink"
@@ -1142,8 +1127,8 @@ export default function FriendsTab({
                   className={`p-3.5 sm:p-4 rounded-2xl border transition flex items-center justify-between gap-3 ${
                     isCurrentUser
                       ? isLight
-                        ? "bg-accent-soft/70 border-accent shadow-sm ring-1 ring-accent/30"
-                        : "bg-accent/15 border-accent/50 shadow-sm ring-1 ring-accent/50"
+                        ? "bg-accent-soft/70 border-accent ring-1 ring-accent/25"
+                        : "bg-accent/15 border-accent/45 ring-1 ring-accent/35"
                       : isLight
                         ? "bg-well border-line hover:bg-card"
                         : "bg-well border-ink/5 hover:border-ink/10"
@@ -1154,15 +1139,15 @@ export default function FriendsTab({
                     {/* Rank Badge */}
                     <div className="w-8 flex items-center justify-center shrink-0">
                       {isRank1 ? (
-                        <div className="w-8 h-8 rounded-xl bg-warn text-warn-text font-black text-xs flex items-center justify-center shadow-md shadow-black/10">
+                        <div className="w-8 h-8 rounded-xl bg-warn text-warn-text font-black text-xs flex items-center justify-center">
                           <Crown size={15} />
                         </div>
                       ) : isRank2 ? (
-                        <div className="w-8 h-8 rounded-xl bg-raised text-ink font-black text-xs flex items-center justify-center shadow-xs">
+                        <div className="w-8 h-8 rounded-xl bg-raised text-ink font-black text-xs flex items-center justify-center">
                           <Medal size={15} />
                         </div>
                       ) : isRank3 ? (
-                        <div className="w-8 h-8 rounded-xl bg-warn/80 text-warn-text font-black text-xs flex items-center justify-center shadow-xs">
+                        <div className="w-8 h-8 rounded-xl bg-warn/80 text-warn-text font-black text-xs flex items-center justify-center">
                           <Medal size={15} />
                         </div>
                       ) : (
@@ -1287,10 +1272,7 @@ export default function FriendsTab({
         </div>
       </div>
 
-      {/* 5. MY FRIENDS LIST SECTION */}
-      <div className={`p-5 sm:p-6 rounded-3xl border shadow-xs space-y-4 ${
-        isLight ? "bg-card border-line" : "bg-canvas/85 border-ink/10 backdrop-blur-xl"
-      }`}>
+      <div className="p-5 sm:p-6 rounded-3xl border bg-card border-line elevation-surface space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className={`w-9 h-9 rounded-2xl ${
@@ -1416,9 +1398,11 @@ export default function FriendsTab({
       {/* CREATE ROOM MODAL */}
       {isCreateRoomOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`w-full max-w-md p-6 rounded-3xl border shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 ${
-            isLight ? "bg-card border-line" : "bg-card border-line text-ink"
-          }`}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md p-6 rounded-3xl border bg-card border-line text-ink elevation-modal space-y-4 animate-in zoom-in-95 duration-200"
+          >
             <div className="flex items-center justify-between">
               <div>
                 <h3 className={`font-extrabold text-lg ${isLight ? "text-ink" : "text-ink"}`}>
@@ -1516,9 +1500,11 @@ export default function FriendsTab({
       {/* JOIN ROOM MODAL */}
       {isJoinRoomOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`w-full max-w-md p-6 rounded-3xl border shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 ${
-            isLight ? "bg-card border-line" : "bg-card border-line text-ink"
-          }`}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md p-6 rounded-3xl border bg-card border-line text-ink elevation-modal space-y-4 animate-in zoom-in-95 duration-200"
+          >
             <div className="flex items-center justify-between">
               <h3 className={`font-extrabold text-lg ${isLight ? "text-ink" : "text-ink"}`}>
                 Join a room with a 5-digit code
@@ -1577,9 +1563,11 @@ export default function FriendsTab({
       {/* ADD PEOPLE TO ROOM MODAL */}
       {isAddPeopleOpen && activeRoom && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`w-full max-w-lg p-6 rounded-3xl border shadow-2xl space-y-5 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto ${
-            isLight ? "bg-card border-line" : "bg-card border-line text-ink"
-          }`}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-lg p-6 rounded-3xl border bg-card border-line text-ink elevation-modal space-y-5 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex items-center justify-between">
               <div>
                 <h3 className={`font-extrabold text-lg ${isLight ? "text-ink" : "text-ink"}`}>

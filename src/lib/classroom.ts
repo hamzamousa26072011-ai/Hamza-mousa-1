@@ -16,6 +16,7 @@ import {
 import { pushUserData } from "./supabase";
 import { initializeFirestore, getFirestore, doc, getDoc, getDocFromServer, setDoc, serverTimestamp } from "firebase/firestore";
 import firebaseDefaultConfig from "../../firebase-applet-config.json";
+import { isExpectedGoogleAuthError } from "./authError";
 
 export const CANONICAL_CUSTOM_DOMAIN = "engeznafsak.com";
 export const CANONICAL_WWW_DOMAIN = "www.engeznafsak.com";
@@ -984,7 +985,11 @@ export const googleSignIn = async (
 
     return { user: result.user, accessToken: cachedAccessToken || "" };
   } catch (error) {
-    console.error("Sign-in authentication error:", error);
+    if (isExpectedGoogleAuthError(error)) {
+      console.warn("Sign-in notice:", error instanceof Error ? error.message : String(error));
+    } else {
+      console.error("Sign-in authentication error:", error);
+    }
     throw error;
   } finally {
     isSigningIn = false;

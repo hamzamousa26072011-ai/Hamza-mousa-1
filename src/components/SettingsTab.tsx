@@ -69,7 +69,7 @@ function Group({ title, children, id }: { title: string; children: React.ReactNo
       <h2 id={id} className="mb-2 px-1 text-[13px] font-medium text-ink-3">
         {title}
       </h2>
-      <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card">{children}</div>
+      <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card elevation-surface">{children}</div>
     </section>
   );
 }
@@ -106,7 +106,7 @@ function Segmented<T extends string>({
               <motion.span
                 layoutId={`seg-${group}`}
                 transition={{ duration: 0.22, ease: EASE }}
-                className="absolute inset-0 rounded-[10px] border border-line-strong bg-raised shadow-xs"
+                className="absolute inset-0 rounded-[10px] border border-line-strong bg-raised shadow-control"
               />
             )}
             <span className="relative flex items-center gap-1.5">

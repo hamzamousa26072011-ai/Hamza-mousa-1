@@ -480,11 +480,7 @@ export default function HabitTrackerTab({
 
       {/* PERIOD SUMMARY METRICS */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div
-          className={`rounded-2xl border p-4 flex flex-col justify-between ${
-            isLight ? "bg-card border-line" : "bg-well border-line"
-          }`}
-        >
+        <div className="rounded-2xl border bg-card border-line elevation-surface p-4 flex flex-col justify-between">
           <span className={`text-xs font-medium ${isLight ? "text-ink-3" : "text-ink-2"}`}>
             Period goal
           </span>
@@ -497,8 +493,8 @@ export default function HabitTrackerTab({
         </div>
 
         <div
-          className={`rounded-2xl border p-4 flex flex-col justify-between ${
-            isLight ? "bg-well border-warn/30" : "bg-accent/15 border-accent/35"
+          className={`rounded-2xl border p-4 elevation-surface flex flex-col justify-between ${
+            isLight ? "bg-card border-warn/30" : "bg-card border-accent/35"
           }`}
         >
           <span className={`text-xs font-semibold ${isLight ? "text-accent-text" : "text-accent-text"}`}>
@@ -512,11 +508,7 @@ export default function HabitTrackerTab({
           </div>
         </div>
 
-        <div
-          className={`rounded-2xl border p-4 flex flex-col justify-between ${
-            isLight ? "bg-card border-line" : "bg-well border-line"
-          }`}
-        >
+        <div className="rounded-2xl border bg-card border-line elevation-surface p-4 flex flex-col justify-between">
           <span className={`text-xs font-medium ${isLight ? "text-ink-3" : "text-ink-2"}`}>
             Remaining
           </span>
@@ -526,11 +518,7 @@ export default function HabitTrackerTab({
           </div>
         </div>
 
-        <div
-          className={`rounded-2xl border p-4 flex flex-col justify-between ${
-            isLight ? "bg-card border-line" : "bg-well border-line"
-          }`}
-        >
+        <div className="rounded-2xl border bg-card border-line elevation-surface p-4 flex flex-col justify-between">
           <span className={`text-xs font-medium ${isLight ? "text-ink-3" : "text-ink-2"}`}>
             Today&apos;s progress
           </span>
@@ -546,11 +534,7 @@ export default function HabitTrackerTab({
       </div>
 
       {/* 2. TOOLBAR: Period Controls, Date Navigation, View Switcher, Quick Actions */}
-      <div
-        className={`rounded-2xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${
-          isLight ? "bg-card border-line" : "bg-well border-line"
-        }`}
-      >
+      <div className="rounded-2xl border bg-card border-line elevation-surface p-3.5 flex flex-wrap items-center justify-between gap-3">
         {/* Left Controls */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Day 1 Anchor Stepper */}
@@ -600,8 +584,8 @@ export default function HabitTrackerTab({
                 className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                   rangeDays === r
                     ? isLight
-                      ? "bg-card text-ink shadow-2xs"
-                      : "bg-well text-ink shadow-2xs"
+                      ? "bg-card text-ink shadow-control"
+                      : "bg-card text-ink shadow-control"
                     : isLight
                     ? "text-ink-3 hover:text-ink"
                     : "text-ink-2 hover:text-ink"
@@ -626,9 +610,7 @@ export default function HabitTrackerTab({
               aria-pressed={viewMode === "matrix"}
               className={`px-2.5 py-1 text-xs font-semibold rounded-lg flex items-center gap-1 transition-colors cursor-pointer ${
                 viewMode === "matrix"
-                  ? isLight
-                    ? "bg-card text-ink shadow-2xs"
-                    : "bg-well text-ink shadow-2xs"
+                  ? "bg-card text-ink shadow-control"
                   : isLight
                   ? "text-ink-3 hover:text-ink"
                   : "text-ink-2 hover:text-ink"
@@ -643,9 +625,7 @@ export default function HabitTrackerTab({
               aria-pressed={viewMode === "daily"}
               className={`px-2.5 py-1 text-xs font-semibold rounded-lg flex items-center gap-1 transition-colors cursor-pointer ${
                 viewMode === "daily"
-                  ? isLight
-                    ? "bg-card text-ink shadow-2xs"
-                    : "bg-well text-ink shadow-2xs"
+                  ? "bg-card text-ink shadow-control"
                   : isLight
                   ? "text-ink-3 hover:text-ink"
                   : "text-ink-2 hover:text-ink"
@@ -708,11 +688,7 @@ export default function HabitTrackerTab({
           VIEW A: DAILY CHECKLIST VIEW (Mobile-friendly & focused day view)
       ========================================================================= */}
       {viewMode === "daily" && activeDayItem && (
-        <div
-          className={`rounded-2xl border p-5 space-y-5 ${
-            isLight ? "bg-card border-line" : "bg-well border-line"
-          }`}
-        >
+        <div className="rounded-2xl border bg-card border-line elevation-surface p-5 space-y-5">
           {/* Day Selector Strip */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -866,11 +842,7 @@ export default function HabitTrackerTab({
           VIEW B: FULL HABIT MATRIX TABLE (Confined Horizontal Scroll + Sticky Column)
       ========================================================================= */}
       {viewMode === "matrix" && (
-        <div
-          className={`rounded-2xl border overflow-hidden ${
-            isLight ? "bg-card border-line" : "bg-well border-line"
-          }`}
-        >
+        <div className="rounded-2xl border bg-card border-line elevation-surface overflow-hidden">
           {/* Mobile Hint / Scroll Affordance Bar */}
           <div
             className={`px-4 py-2 border-b text-xs flex items-center justify-between gap-2 ${
@@ -983,9 +955,7 @@ export default function HabitTrackerTab({
                         <button
                           type="button"
                           onClick={() => setShowAddModal(true)}
-                          className={`px-4 py-2 rounded-xl text-xs font-semibold text-ink cursor-pointer shadow-md transition ${
-                            isLight ? "bg-accent hover:bg-accent-hover shadow-sm/25" : "bg-accent hover:bg-accent-hover shadow-black/10"
-                          }`}
+                          className="px-4 py-2 rounded-xl text-xs font-semibold text-on-accent bg-accent hover:bg-accent-hover elevation-control cursor-pointer transition"
                         >
                           Add Your First Habit
                         </button>
@@ -1057,7 +1027,7 @@ export default function HabitTrackerTab({
                               aria-pressed={isChecked}
                               className={`w-8 h-8 rounded-lg mx-auto flex items-center justify-center transition cursor-pointer border ${
                                 isChecked
-                                  ? "text-ink border-transparent shadow-2xs"
+                                  ? "text-ink border-transparent"
                                   : isLight
                                   ? "bg-well hover:bg-raised border-line"
                                   : "bg-raised hover:bg-raised border-line"
@@ -1204,18 +1174,12 @@ export default function HabitTrackerTab({
           MODAL: ACCESSIBLE MOOD & SLEEP RATING SELECTOR (1–10 Scale Explained)
       ========================================================================= */}
       {ratingModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="rating-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div
-            className={`w-full max-w-md rounded-2xl border p-6 space-y-4 shadow-xl ${
-              isLight
-                ? "bg-card border-line text-ink"
-                : "bg-well border-line text-ink"
-            }`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rating-modal-title"
+            className="w-full max-w-md rounded-2xl border bg-card border-line text-ink p-6 space-y-4 elevation-modal"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -1292,18 +1256,12 @@ export default function HabitTrackerTab({
           MODAL: ADD NEW HABIT
       ========================================================================= */}
       {showAddModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="add-habit-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div
-            className={`w-full max-w-md rounded-2xl border p-6 space-y-5 shadow-xl ${
-              isLight
-                ? "bg-card border-line text-ink"
-                : "bg-well border-line text-ink"
-            }`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-habit-modal-title"
+            className="w-full max-w-md rounded-2xl border bg-card border-line text-ink p-6 space-y-5 elevation-modal"
           >
             <div className="flex items-center justify-between">
               <h3 id="add-habit-modal-title" className="text-lg font-bold">

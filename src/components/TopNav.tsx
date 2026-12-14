@@ -112,7 +112,7 @@ export default function TopNav({
     "grid size-9 place-items-center rounded-lg text-ink-2 transition-colors duration-150 hover:bg-well hover:text-ink";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-canvas">
+    <header className="sticky top-0 z-40 border-b border-line bg-canvas elevation-nav">
       <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center gap-2 px-4 sm:px-6">
         {/* Brand */}
         <button
@@ -149,7 +149,7 @@ export default function TopNav({
                 {active && (
                   <motion.span
                     layoutId="topnav-active"
-                    className="absolute inset-0 rounded-lg border border-line bg-well"
+                    className="absolute inset-0 rounded-lg border border-line bg-card elevation-control"
                     transition={{ type: "spring", stiffness: 520, damping: 42 }}
                   />
                 )}
@@ -171,7 +171,7 @@ export default function TopNav({
             <button
               type="button"
               onClick={() => go("focus")}
-              className="flex h-9 items-center gap-2 rounded-lg border border-accent/30 bg-accent-soft px-3 text-accent-text transition-colors duration-150 hover:border-accent/50"
+              className="flex h-9 items-center gap-2 rounded-lg border border-accent/30 bg-accent-soft px-3 text-accent-text elevation-control transition-colors duration-150 hover:border-accent/50"
               title="Open the focus timer"
               aria-label={`Focus timer running, ${focusLabel}`}
             >
@@ -192,7 +192,7 @@ export default function TopNav({
           <button
             type="button"
             onClick={onOpenPalette}
-            className="hidden h-9 items-center gap-2 rounded-lg border border-line bg-card pl-2.5 pr-2 text-[13px] text-ink-3 transition-colors duration-150 hover:border-line-strong hover:text-ink-2 md:flex"
+            className="hidden h-9 items-center gap-2 rounded-lg border border-line bg-card pl-2.5 pr-2 text-[13px] text-ink-3 elevation-control transition-colors duration-200 hover:border-line-strong hover:text-ink-2 md:flex"
             aria-label="Search and jump to anything"
           >
             <Search size={15} />
@@ -240,7 +240,7 @@ export default function TopNav({
                     initial="initial"
                     animate="animate"
                     exit="exit"
-                    className="absolute right-0 top-[calc(100%+8px)] z-50 w-[268px] origin-top-right rounded-xl border border-line bg-card p-1.5 shadow-md"
+                    className="absolute right-0 top-[calc(100%+8px)] z-50 w-[268px] origin-top-right rounded-xl border border-line bg-card p-1.5 elevation-popover"
                   >
                     <div className="flex items-center gap-3 px-2.5 pb-3 pt-2">
                       <Avatar user={currentUser} size={36} />

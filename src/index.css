@@ -81,14 +81,28 @@
   --color-info-text: var(--info-text);
   --color-info-soft: var(--info-soft);
 
-  --shadow-2xs: var(--sh-xs);
-  --shadow-xs: var(--sh-xs);
-  --shadow-sm: var(--sh-sm);
-  --shadow-md: var(--sh-md);
-  --shadow-lg: var(--sh-lg);
-  --shadow-xl: var(--sh-lg);
-  --shadow-2xl: var(--sh-lg);
-  --shadow-pop: var(--sh-pop);
+  --shadow-2xs: var(--elev-control);
+  --shadow-xs: var(--elev-control);
+  --shadow-sm: var(--elev-surface);
+  --shadow-md: var(--elev-card);
+  --shadow-lg: var(--elev-modal);
+  --shadow-xl: var(--elev-modal);
+  --shadow-2xl: var(--elev-modal);
+  --shadow-pop: var(--elev-popover);
+
+  /* Semantic elevation utilities */
+  --shadow-inset: var(--elev-inset);
+  --shadow-control: var(--elev-control);
+  --shadow-subcard: var(--elev-subcard);
+  --shadow-surface: var(--elev-surface);
+  --shadow-card: var(--elev-card);
+  --shadow-hover: var(--elev-hover);
+  --shadow-popover: var(--elev-popover);
+  --shadow-modal: var(--elev-modal);
+  --shadow-fab: var(--elev-fab);
+  --shadow-nav: var(--elev-nav);
+  --shadow-nav-up: var(--elev-nav-up);
+  --shadow-focus: var(--elev-focus-ambient);
 }
 
 /* Dark: the desk at night. Surfaces step up, depth comes from steps and hairlines. */
@@ -96,11 +110,11 @@
 html.theme-dark {
   color-scheme: dark;
   --canvas: #020a10;
-  --card: #08141d;
-  --well: #0e1e2a;
-  --raised: #162b3a;
-  --line: rgb(239 247 250 / 0.1);
-  --line-strong: rgb(239 247 250 / 0.2);
+  --card: #0a1722;
+  --well: #10212f;
+  --raised: #172e40;
+  --line: rgb(239 247 250 / 0.11);
+  --line-strong: rgb(239 247 250 / 0.22);
   --ink: #eff7fa;
   --ink-2: #b4c6d1;
   --ink-3: #869cab;
@@ -122,13 +136,29 @@ html.theme-dark {
   --info: #5b93c7;
   --info-text: #94c1ea;
   --info-soft: rgb(91 147 199 / 0.15);
-  --sh-xs: 0 1px 1px rgb(0 0 0 / 0.3);
-  --sh-sm: inset 0 1px 0 rgb(255 255 255 / 0.03), 0 1px 2px rgb(0 0 0 / 0.35), 0 4px 12px -4px rgb(0 0 0 / 0.35);
-  --sh-md: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.5);
-  --sh-lg: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 2px 6px rgb(0 0 0 / 0.35), 0 24px 56px -16px rgb(0 0 0 / 0.7);
-  --sh-pop: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 3px rgb(0 0 0 / 0.4), 0 12px 28px -8px rgb(0 0 0 / 0.6);
-  --sh-hover: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 2px 4px rgb(0 0 0 / 0.3), 0 14px 32px -10px rgb(0 0 0 / 0.6);
-  --scrim: rgb(0 4 8 / 0.7);
+  /* Dark shadow tokens: diffused Engez blue ambient shadows on #020A10 Night Black */
+  --elev-sheen: linear-gradient(180deg, rgb(24 174 234 / 0.06) 0%, transparent 44%, rgb(0 8 18 / 0.22) 100%);
+  --elev-inset: inset 0 2px 5px rgb(0 8 18 / 0.55), inset 0 0 0 1px rgb(24 174 234 / 0.14);
+  --elev-control: inset 0 1px 0 rgb(125 218 255 / 0.16), 0 1px 3px rgb(0 6 14 / 0.65), 0 4px 14px -2px rgb(24 174 234 / 0.28);
+  --elev-subcard: inset 0 1px 0 rgb(125 218 255 / 0.12), 0 2px 6px rgb(0 6 14 / 0.6), 0 8px 20px -6px rgb(24 174 234 / 0.24);
+  --elev-surface: inset 0 1px 0 rgb(125 218 255 / 0.16), 0 2px 8px rgb(0 6 14 / 0.68), 0 10px 28px -8px rgb(24 174 234 / 0.26), 0 20px 48px -16px rgb(14 116 178 / 0.30);
+  --elev-card: inset 0 1px 0 rgb(125 218 255 / 0.20), 0 4px 12px rgb(0 6 14 / 0.72), 0 14px 34px -8px rgb(24 174 234 / 0.34), 0 26px 56px -14px rgb(14 116 178 / 0.34);
+  --elev-hover: inset 0 1px 0 rgb(125 218 255 / 0.24), 0 6px 14px rgb(0 6 14 / 0.75), 0 16px 38px -6px rgb(24 174 234 / 0.42), 0 28px 60px -12px rgb(14 116 178 / 0.38);
+  --elev-popover: inset 0 1px 0 rgb(125 218 255 / 0.20), 0 8px 18px rgb(0 6 14 / 0.78), 0 20px 46px -8px rgb(24 174 234 / 0.36);
+  --elev-modal: inset 0 1px 0 rgb(125 218 255 / 0.22), 0 12px 28px rgb(0 6 14 / 0.84), 0 28px 68px -10px rgb(24 174 234 / 0.40);
+  --elev-fab: inset 0 1px 0 rgb(180 235 255 / 0.28), 0 4px 12px rgb(0 6 14 / 0.72), 0 14px 32px -4px rgb(24 174 234 / 0.44);
+  --elev-nav: 0 1px 0 rgb(24 174 234 / 0.16), 0 10px 28px -8px rgb(24 174 234 / 0.28);
+  --elev-nav-up: 0 -1px 0 rgb(24 174 234 / 0.16), 0 -10px 28px -8px rgb(24 174 234 / 0.28);
+  --elev-focus-ambient: inset 0 1px 0 rgb(125 218 255 / 0.24), 0 4px 14px rgb(0 6 14 / 0.72), 0 0 0 1px rgb(24 174 234 / 0.38), 0 16px 44px -8px rgb(24 174 234 / 0.46);
+
+  /* Compatibility aliases */
+  --sh-xs: var(--elev-control);
+  --sh-sm: var(--elev-surface);
+  --sh-md: var(--elev-card);
+  --sh-lg: var(--elev-modal);
+  --sh-pop: var(--elev-popover);
+  --sh-hover: var(--elev-hover);
+  --scrim: rgb(0 4 8 / 0.74);
 }
 
 /* Light: paper by day. */
@@ -161,13 +191,29 @@ html.theme-light {
   --info: #3b73a8;
   --info-text: #2d5c8a;
   --info-soft: rgb(59 115 168 / 0.11);
-  --sh-xs: 0 1px 1px rgb(92 64 38 / 0.05);
-  --sh-sm: 0 1px 2px rgb(92 64 38 / 0.06), 0 4px 12px -4px rgb(92 64 38 / 0.08);
-  --sh-md: 0 1px 2px rgb(92 64 38 / 0.05), 0 8px 24px -8px rgb(92 64 38 / 0.14);
-  --sh-lg: 0 2px 6px rgb(92 64 38 / 0.06), 0 24px 56px -16px rgb(92 64 38 / 0.24);
-  --sh-pop: 0 1px 3px rgb(92 64 38 / 0.08), 0 12px 28px -8px rgb(92 64 38 / 0.2);
-  --sh-hover: 0 2px 4px rgb(92 64 38 / 0.06), 0 14px 32px -10px rgb(92 64 38 / 0.2);
-  --scrim: rgb(59 36 24 / 0.4);
+  /* Light shadow tokens: soft diffused azure-blue shadows over #F0E7D6 Cream */
+  --elev-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.55) 0%, transparent 48%, rgb(31 95 158 / 0.03) 100%);
+  --elev-inset: inset 0 2px 4px rgb(31 95 158 / 0.14), inset 0 1px 1px rgb(31 95 158 / 0.08);
+  --elev-control: inset 0 1px 0 rgb(255 255 255 / 0.78), 0 1px 2px rgb(31 95 158 / 0.16), 0 4px 12px -2px rgb(56 130 214 / 0.24);
+  --elev-subcard: inset 0 1px 0 rgb(255 255 255 / 0.75), 0 1px 3px rgb(31 95 158 / 0.14), 0 6px 16px -4px rgb(56 130 214 / 0.22);
+  --elev-surface: inset 0 1px 0 rgb(255 255 255 / 0.85), 0 2px 4px rgb(31 95 158 / 0.13), 0 10px 26px -6px rgb(31 95 158 / 0.24), 0 18px 42px -12px rgb(56 130 214 / 0.22);
+  --elev-card: inset 0 1px 0 rgb(255 255 255 / 0.88), 0 3px 6px rgb(31 95 158 / 0.15), 0 14px 32px -6px rgb(31 95 158 / 0.28), 0 24px 52px -12px rgb(56 130 214 / 0.25);
+  --elev-hover: inset 0 1px 0 rgb(255 255 255 / 0.92), 0 4px 10px rgb(31 95 158 / 0.17), 0 16px 38px -6px rgb(31 95 158 / 0.32), 0 26px 56px -12px rgb(56 130 214 / 0.28);
+  --elev-popover: inset 0 1px 0 rgb(255 255 255 / 0.88), 0 4px 12px rgb(31 95 158 / 0.18), 0 20px 44px -8px rgb(31 95 158 / 0.30);
+  --elev-modal: inset 0 1px 0 rgb(255 255 255 / 0.92), 0 8px 22px rgb(31 95 158 / 0.20), 0 30px 68px -10px rgb(31 95 158 / 0.36);
+  --elev-fab: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 4px 12px rgb(31 95 158 / 0.22), 0 14px 32px -4px rgb(56 130 214 / 0.34);
+  --elev-nav: 0 1px 0 rgb(31 95 158 / 0.14), 0 8px 24px -8px rgb(31 95 158 / 0.24);
+  --elev-nav-up: 0 -1px 0 rgb(31 95 158 / 0.14), 0 -8px 24px -8px rgb(31 95 158 / 0.24);
+  --elev-focus-ambient: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 2px 8px rgb(31 95 158 / 0.16), 0 0 0 1px rgb(31 95 158 / 0.28), 0 16px 38px -6px rgb(56 130 214 / 0.34);
+
+  /* Compatibility aliases */
+  --sh-xs: var(--elev-control);
+  --sh-sm: var(--elev-surface);
+  --sh-md: var(--elev-card);
+  --sh-lg: var(--elev-modal);
+  --sh-pop: var(--elev-popover);
+  --sh-hover: var(--elev-hover);
+  --scrim: rgb(16 42 74 / 0.42);
 }
 
 :root {
@@ -284,6 +330,12 @@ textarea {
   transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
 }
 
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([class*="bg-transparent"]),
+select:not([class*="bg-transparent"]),
+textarea:not([class*="bg-transparent"]) {
+  box-shadow: var(--elev-inset);
+}
+
 input::placeholder,
 textarea::placeholder {
   color: var(--ink-3);
@@ -294,7 +346,7 @@ input:focus,
 select:focus,
 textarea:focus {
   border-color: var(--accent) !important;
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 24%, transparent);
+  box-shadow: var(--elev-inset), 0 0 0 3px color-mix(in oklab, var(--accent) 24%, transparent);
   outline: none;
 }
 
@@ -470,6 +522,7 @@ input[type="range"]::-moz-range-thumb {
   font-size: 11px;
   line-height: 1;
   font-family: var(--font-sans);
+  box-shadow: var(--elev-control);
 }
 
 /* Pen strokes: the product's signature. Ticks and circles draw themselves. */
@@ -682,38 +735,101 @@ html {
 }
 
 /* ------------------------------------------------------------ elevation
-   One rule per level. Surfaces separate with a border first and a shadow second.
-   Tokens: --sh-sm panels, --sh-md raised, --sh-lg dialogs, --sh-pop menus, --sh-hover. */
+   Cohesive elevation hierarchy across the entire app: recessed fields, tactile
+   controls, layered cards, interactive surfaces, floating popovers and modals. */
 
-/* Main panels carry the lightest shadow. Small cards rely on their border alone. */
-main [class*="bg-card"][class*="rounded-3xl"] {
-  box-shadow: var(--sh-sm);
-}
-
-/* Floating layers sit clearly above the page. */
-[role="dialog"],
-[role="alertdialog"] {
-  box-shadow: var(--sh-lg);
-}
-[role="menu"],
-[role="listbox"],
-[role="tooltip"],
-[data-popover] {
-  box-shadow: var(--sh-pop);
-}
-button[class*="fixed"] {
-  box-shadow: var(--sh-md);
+.elevation-inset {
+  box-shadow: var(--elev-inset);
 }
 
-/* Secondary controls such as the timer buttons rest on a hairline of depth. */
-button[class*="bg-card"][class*="border-line-strong"] {
-  box-shadow: var(--sh-xs);
+.elevation-control {
+  box-shadow: var(--elev-control);
 }
 
-/* Primary buttons: a hairline of depth, no glow. */
-button[class*="bg-accent"]:not([class*="bg-accent-soft"]):not([class*="bg-accent/"]):not(:disabled),
-a[class*="bg-accent"]:not([class*="bg-accent-soft"]):not([class*="bg-accent/"]) {
-  box-shadow: var(--sh-xs);
+.elevation-subcard {
+  box-shadow: var(--elev-subcard);
+}
+
+.elevation-surface {
+  box-shadow: var(--elev-surface);
+  background-image: var(--elev-sheen);
+}
+
+.elevation-card {
+  box-shadow: var(--elev-card);
+  background-image: var(--elev-sheen);
+}
+
+.elevation-interactive {
+  box-shadow: var(--elev-surface);
+  background-image: var(--elev-sheen);
+}
+
+.elevation-popover {
+  box-shadow: var(--elev-popover);
+  background-image: var(--elev-sheen);
+}
+
+.elevation-modal {
+  box-shadow: var(--elev-modal);
+  background-image: var(--elev-sheen);
+}
+
+.elevation-fab {
+  box-shadow: var(--elev-fab);
+}
+
+.elevation-nav {
+  box-shadow: var(--elev-nav);
+}
+
+.elevation-nav-up {
+  box-shadow: var(--elev-nav-up);
+}
+
+.elevation-focus {
+  box-shadow: var(--elev-focus-ambient);
+  background-image: var(--elev-sheen);
+}
+
+/* Main section panels and nested cards carry consistent ambient separation across all tabs. */
+:where(main [class*="bg-card"][class*="rounded-3xl"]),
+:where(main [class*="bg-card"][class*="rounded-2xl"]) {
+  box-shadow: var(--elev-surface);
+  background-image: var(--elev-sheen);
+}
+
+:where(main [class*="bg-card"][class*="rounded-xl"]) {
+  box-shadow: var(--elev-subcard);
+}
+
+/* Floating layers sit cleanly above the canvas with rich, restrained depth. */
+:where([role="dialog"]:not(.fixed.inset-0)),
+:where([role="alertdialog"]:not(.fixed.inset-0)) {
+  box-shadow: var(--elev-modal);
+  background-image: var(--elev-sheen);
+}
+
+:where([role="menu"]),
+:where([role="listbox"]),
+:where([role="tooltip"]),
+:where([data-popover]) {
+  box-shadow: var(--elev-popover);
+  background-image: var(--elev-sheen);
+}
+
+:where(button[class*="fixed"]) {
+  box-shadow: var(--elev-fab);
+}
+
+/* Tactile depth for buttons, bordered controls, and primary actions (zero neon glow). */
+:where(button[class*="bg-card"][class*="border"]),
+:where(button[class*="bg-well"][class*="border"]),
+:where(button[class*="bg-raised"][class*="border"]),
+:where(button[class*="border-line-strong"]:not(:disabled)),
+:where(button[class*="bg-accent"]:not([class*="bg-accent-soft"]):not([class*="bg-accent/"]):not(:disabled)),
+:where(a[class*="bg-accent"]:not([class*="bg-accent-soft"]):not([class*="bg-accent/"])) {
+  box-shadow: var(--elev-control);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -721,39 +837,55 @@ a[class*="bg-accent"]:not([class*="bg-accent-soft"]):not([class*="bg-accent/"]) 
   a,
   [role="button"],
   [role="tab"],
+  .elevation-surface,
+  .elevation-subcard,
+  .elevation-card,
+  .elevation-interactive,
+  .elevation-focus,
   [class*="bg-card"] {
     transition-property: background-color, border-color, color, box-shadow, opacity;
-    transition-duration: 200ms;
+    transition-duration: 210ms;
     transition-timing-function: var(--ease);
   }
 
-  /* Interactive cards deepen their shadow. They do not move. */
+  /* Interactive cards deepen their shadow smoothly without jumping or scaling. */
+  .elevation-interactive:hover,
+  .elevation-subcard:hover,
   button[class*="bg-card"]:not(:disabled):hover,
   a[class*="bg-card"]:hover,
   [class*="bg-card"][class*="cursor-pointer"]:hover {
-    box-shadow: var(--sh-hover);
+    box-shadow: var(--elev-hover);
   }
-  button[class*="bg-accent"]:not([class*="bg-accent-soft"]):not([class*="bg-accent/"]):not(:disabled):hover {
-    box-shadow: var(--sh-sm);
+
+  button[class*="bg-accent"]:not([class*="bg-accent-soft"]):not([class*="bg-accent/"]):not(:disabled):hover,
+  a[class*="bg-accent"]:not([class*="bg-accent-soft"]):not([class*="bg-accent/"]):hover,
+  button[class*="border-line-strong"]:not(:disabled):hover {
+    box-shadow: var(--elev-subcard);
   }
+
+  button[class*="fixed"]:not(:disabled):hover,
+  .elevation-fab:not(:disabled):hover {
+    box-shadow: var(--elev-popover);
+  }
+
   button:not(:disabled):active,
   [role="button"]:active {
-    transform: scale(0.98);
+    transform: scale(0.985);
     transition-property: transform;
     transition-duration: 90ms;
   }
 
-  /* Panels fade in as a page opens. */
+  /* Panels settle gently when a tab opens. */
   @keyframes card-in {
-    from { opacity: 0; transform: translateY(8px); }
+    from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: none; }
   }
   main [class*="bg-card"][class*="rounded-3xl"] {
-    animation: card-in 420ms var(--ease) both;
+    animation: card-in 380ms var(--ease) both;
   }
-  main [class*="bg-card"][class*="rounded-3xl"]:nth-of-type(2) { animation-delay: 60ms; }
-  main [class*="bg-card"][class*="rounded-3xl"]:nth-of-type(3) { animation-delay: 120ms; }
-  main [class*="bg-card"][class*="rounded-3xl"]:nth-of-type(n+4) { animation-delay: 160ms; }
+  main [class*="bg-card"][class*="rounded-3xl"]:nth-of-type(2) { animation-delay: 50ms; }
+  main [class*="bg-card"][class*="rounded-3xl"]:nth-of-type(3) { animation-delay: 100ms; }
+  main [class*="bg-card"][class*="rounded-3xl"]:nth-of-type(n+4) { animation-delay: 140ms; }
 
   /* The landing page's circle drifts slowly. */
   @keyframes drift {

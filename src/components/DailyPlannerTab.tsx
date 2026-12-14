@@ -582,12 +582,7 @@ export default function DailyPlannerTab({
         {/* Left Column: Input + Tasks (7 Cols on desktop) */}
         <div className="lg:col-span-7 space-y-6">
 
-          {/* AI Task Input Card */}
-          <div className={`p-5 rounded-3xl border transition ${
-            isLight
-              ? "bg-card border-line shadow-sm"
-              : "bg-card border-ink/10 shadow-md"
-          }`}>
+          <div className="p-5 rounded-3xl border bg-card border-line elevation-surface transition">
             <div className="flex items-center justify-between mb-3">
               <label className={`text-xs font-mono font-bold uppercase tracking-wider ${
                 isLight ? "text-ink-3" : "text-ink-3"
@@ -640,7 +635,7 @@ export default function DailyPlannerTab({
                   <button
                     type="button"
                     onClick={stopRecording}
-                    className="p-2 rounded-xl bg-bad hover:bg-bad text-white shadow-md animate-pulse transition cursor-pointer flex items-center justify-center"
+                    className="p-2 rounded-xl bg-bad hover:bg-bad text-white elevation-control transition cursor-pointer flex items-center justify-center"
                     title="Stop recording and transcribe"
                   >
                     <MicOff size={16} />
@@ -664,7 +659,7 @@ export default function DailyPlannerTab({
                 <button
                   type="button"
                   onClick={stopRecording}
-                  className="px-3 py-1 rounded-xl bg-bad hover:bg-bad text-white text-xs font-mono font-bold cursor-pointer transition shadow-xs flex items-center gap-1.5 shrink-0"
+                  className="px-3 py-1 rounded-xl bg-bad hover:bg-bad text-white text-xs font-mono font-bold cursor-pointer transition flex items-center gap-1.5 shrink-0"
                 >
                   <Check size={12} strokeWidth={3} />
                   <span>Done</span>
@@ -701,7 +696,7 @@ export default function DailyPlannerTab({
                     <button
                       type="button"
                       onClick={startRecording}
-                      className="px-2.5 py-1 rounded-lg bg-bad hover:bg-bad text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition shadow-xs flex items-center gap-1"
+                      className="px-2.5 py-1 rounded-lg bg-bad hover:bg-bad text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition flex items-center gap-1"
                     >
                       <Mic size={11} />
                       <span>Allow Mic</span>
@@ -787,11 +782,7 @@ export default function DailyPlannerTab({
                   type="button"
                   onClick={handleGeneratePlan}
                   disabled={!taskInput.trim() || isPlanningLoading}
-                  className={`px-4 py-2 rounded-xl text-xs font-sans font-bold text-ink transition shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 ${
-                    isLight
-                      ? "bg-accent hover:bg-accent-hover shadow-sm/20"
-                      : "bg-accent hover:bg-accent-hover shadow-sm/30"
-                  }`}
+                  className="px-4 py-2 rounded-xl text-xs font-sans font-bold text-on-accent bg-accent hover:bg-accent-hover elevation-control transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
                 >
                   {isPlanningLoading ? (
                     <>
@@ -829,11 +820,7 @@ export default function DailyPlannerTab({
                     onClick={() => setFilterSlot(tab.id as any)}
                     className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-sans font-bold transition flex shrink-0 items-center gap-1.5 cursor-pointer ${
                       active
-                        ? isLight
-                          ? "bg-accent text-on-accent shadow-xs"
-                          : "bg-accent text-on-accent shadow-xs"
-                        : isLight
-                        ? "text-ink-3 hover:text-ink"
+                        ? "bg-accent text-on-accent shadow-control"
                         : "text-ink-3 hover:text-ink"
                     }`}
                   >
@@ -853,9 +840,7 @@ export default function DailyPlannerTab({
           <div className="space-y-3">
             <AnimatePresence>
               {displayedTasks.length === 0 ? (
-                <div className={`p-8 rounded-3xl border text-center space-y-2 ${
-                  isLight ? "bg-card border-line text-ink-3" : "bg-card border-ink/10 text-ink-3"
-                }`}>
+                <div className="p-8 rounded-3xl border bg-card border-line text-ink-3 elevation-surface text-center space-y-2">
                   <CheckCircle2 size={32} className={`mx-auto ${isLight ? "text-accent-text" : "text-accent-text"}`} />
                   <h3 className={`text-sm font-bold ${isLight ? "text-ink" : "text-ink"}`}>
                     No tasks in this section
@@ -896,12 +881,8 @@ export default function DailyPlannerTab({
                       transition={{ duration: 0.2 }}
                       className={`p-4 rounded-2xl border transition ${
                         task.completed
-                          ? isLight
-                            ? "bg-well/80 border-line opacity-70"
-                            : "bg-canvas/80 border-ink/5 opacity-60"
-                          : isLight
-                          ? "bg-card border-line shadow-xs hover:border-line"
-                          : "bg-card border-ink/10 hover:border-ink/20 shadow-md"
+                          ? "bg-well/75 border-line opacity-65"
+                          : "bg-card border-line hover:border-line-strong elevation-interactive"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -1049,11 +1030,7 @@ export default function DailyPlannerTab({
 
         {/* Right Column: Multi-turn Gemini Planner (5 Cols on desktop) */}
         <div className="lg:col-span-5 flex flex-col h-full min-h-[500px]">
-          <div className={`p-5 rounded-3xl border flex-1 flex flex-col transition ${
-            isLight
-              ? "bg-card border-line shadow-sm text-ink"
-              : "bg-card border-line shadow-md text-ink"
-          }`}>
+          <div className="p-5 rounded-3xl border bg-card border-line elevation-surface text-ink flex-1 flex flex-col transition">
             {/* Gemini Header */}
             <div className="flex items-center justify-between pb-3 border-b border-black/5 dark:border-ink/5">
               <div className="flex items-center gap-2.5">

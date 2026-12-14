@@ -230,11 +230,7 @@ export default function StudyAppsTab({
 
       {/* Controls Bar (Filter, Search & View Toggle) - Only shown if user has added tabs */}
       {userApps.length > 0 && (
-        <div
-          className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 ${
-            isLight ? "bg-card/95 border-line shadow-xs" : "bg-card/95 border-ink/10 shadow-xs"
-          }`}
-        >
+        <div className="p-3.5 rounded-2xl border bg-card border-line elevation-surface flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           {/* Search Input */}
           <div className="relative flex-1 max-w-md">
             <Search
@@ -303,10 +299,8 @@ export default function StudyAppsTab({
                 className={`p-1.5 rounded-lg transition cursor-pointer ${
                   viewMode === "grid"
                     ? isLight
-                      ? "bg-card text-accent-text shadow-xs font-bold"
-                      : "bg-accent text-on-accent font-bold"
-                    : isLight
-                    ? "text-ink-3 hover:text-ink"
+                      ? "bg-card text-accent-text shadow-control font-bold"
+                      : "bg-accent text-on-accent shadow-control font-bold"
                     : "text-ink-3 hover:text-ink"
                 }`}
               >
@@ -319,10 +313,8 @@ export default function StudyAppsTab({
                 className={`p-1.5 rounded-lg transition cursor-pointer ${
                   viewMode === "list"
                     ? isLight
-                      ? "bg-card text-accent-text shadow-xs font-bold"
-                      : "bg-accent text-on-accent font-bold"
-                    : isLight
-                    ? "text-ink-3 hover:text-ink"
+                      ? "bg-card text-accent-text shadow-control font-bold"
+                      : "bg-accent text-on-accent shadow-control font-bold"
                     : "text-ink-3 hover:text-ink"
                 }`}
               >
@@ -336,15 +328,9 @@ export default function StudyAppsTab({
       {/* Tabs Display: Empty State or Grid / List */}
       {userApps.length === 0 ? (
         /* Minimalist, Clean Empty State (Only user's added tabs allowed!) */
-        <div
-          className={`rounded-3xl border p-8 sm:p-14 text-center flex flex-col items-center justify-center space-y-4 ${
-            isLight
-              ? "bg-card/95 border-line shadow-xs"
-              : "bg-card/95 border-ink/10 shadow-md"
-          }`}
-        >
+        <div className="rounded-3xl border bg-card border-line elevation-surface p-8 sm:p-14 text-center flex flex-col items-center justify-center space-y-4">
           <div
-            className={`w-16 h-16 rounded-2xl flex items-center justify-center border shadow-xs ${
+            className={`w-16 h-16 rounded-2xl flex items-center justify-center border ${
               isLight
                 ? "bg-accent-soft border-accent/30 text-accent-text"
                 : "bg-accent/20 border-accent/40 text-accent-text"
@@ -413,18 +399,14 @@ export default function StudyAppsTab({
             return (
               <div
                 key={app.id}
-                className={`group rounded-3xl border p-5 flex flex-col justify-between transition duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-                  isLight
-                    ? "bg-card/95 border-line hover:border-accent/40"
-                    : "bg-card/95 border-ink/10 hover:border-accent/50 shadow-xs"
-                }`}
+                className="group rounded-3xl border bg-card border-line hover:border-line-strong elevation-interactive p-5 flex flex-col justify-between transition duration-200"
               >
                 <div>
                   {/* Top Bar: Icon, Name & Action Controls */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className="w-11 h-11 rounded-2xl flex items-center justify-center p-2 shrink-0 overflow-hidden border shadow-2xs"
+                        className="w-11 h-11 rounded-2xl flex items-center justify-center p-2 shrink-0 overflow-hidden border"
                         style={{
                           backgroundColor: isLight ? "#FAF7F3" : "#161A2B",
                           borderColor: isLight ? "#E8D7C9" : "rgba(255, 255, 255, 0.1)"
@@ -538,13 +520,7 @@ export default function StudyAppsTab({
         </div>
       ) : (
         /* LIST VIEW */
-        <div
-          className={`rounded-3xl border divide-y overflow-hidden ${
-            isLight
-              ? "bg-card/95 border-line divide-line"
-              : "bg-card/95 border-ink/10 divide-ink/10"
-          }`}
-        >
+        <div className="rounded-3xl border bg-card border-line divide-y divide-line elevation-surface overflow-hidden">
           {filteredApps.map((app) => {
             const domain = getDomain(app.url);
             const favicon = getFaviconUrl(app.url);
@@ -660,11 +636,9 @@ export default function StudyAppsTab({
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
           <div
-            className={`w-full max-w-lg rounded-3xl border p-6 shadow-2xl relative ${
-              isLight
-                ? "bg-card border-line text-ink"
-                : "bg-card border-line text-ink"
-            }`}
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-lg rounded-3xl border bg-card border-line text-ink p-6 elevation-modal relative"
           >
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3.5 border-b border-inherit">
@@ -838,11 +812,9 @@ export default function StudyAppsTab({
       {deletePendingApp && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
           <div
-            className={`w-full max-w-sm rounded-3xl border p-5 shadow-2xl ${
-              isLight
-                ? "bg-card border-line text-ink"
-                : "bg-card border-line text-ink"
-            }`}
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-sm rounded-3xl border bg-card border-line text-ink p-5 elevation-modal"
           >
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-bad/15 text-bad-text flex items-center justify-center shrink-0">

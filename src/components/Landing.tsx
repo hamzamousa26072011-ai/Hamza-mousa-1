@@ -101,7 +101,7 @@ export default function Landing({ onGuest, onSignIn, onPrivacy }: LandingProps) 
 
           <motion.div
             {...rise(3)}
-            className="rounded-3xl border border-line bg-card p-6 shadow-[var(--sh-md)] sm:p-8"
+            className="rounded-3xl border border-line bg-card p-6 elevation-card sm:p-8"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-[17px] font-semibold">What you get</h2>
@@ -128,7 +128,7 @@ export default function Landing({ onGuest, onSignIn, onPrivacy }: LandingProps) 
           <ul className="mt-8 grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
             {MORE.map(({ Icon, t, d }) => (
               <li key={t} className="flex gap-4">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-well text-accent-text">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-card text-accent-text elevation-control">
                   <Icon size={19} />
                 </span>
                 <div>

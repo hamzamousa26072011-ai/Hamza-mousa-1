@@ -1007,7 +1007,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
         #ai-examiner .ex-tabs button.on {
           background: var(--acc);
           color: var(--on-acc);
-          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+          box-shadow: var(--elev-control);
         }
 
         /* Chat Container */
@@ -1019,8 +1019,8 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
           border: 1px solid var(--line);
           border-radius: 24px;
           overflow: hidden;
-          box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.15);
-          transition: outline 0.15s ease;
+          box-shadow: var(--elev-surface);
+          transition: outline 0.15s ease, box-shadow 210ms var(--ease);
         }
         #ai-examiner .ex-chat.drag {
           outline: 2px dashed var(--acc);
@@ -1087,7 +1087,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
           border-radius: 18px 18px 4px 18px;
           white-space: pre-wrap;
           font-weight: 500;
-          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+          box-shadow: var(--elev-control);
         }
         #ai-examiner .ex-m.u img {
           display: block;
@@ -1256,12 +1256,14 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
           border: 1.5px dashed var(--line);
           border-radius: 24px;
           padding: 22px;
-          transition: all 0.15s ease;
+          box-shadow: var(--elev-surface);
+          transition: background-color 210ms var(--ease), border-color 210ms var(--ease), box-shadow 210ms var(--ease);
         }
         #ai-examiner .ex-drop.on,
         #ai-examiner .ex-drop:hover {
           border-color: var(--acc);
           background: var(--soft);
+          box-shadow: var(--elev-hover);
         }
         #ai-examiner .ex-drop label {
           display: block;
@@ -1334,11 +1336,12 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
           padding: 16px;
           border-radius: 16px;
           cursor: pointer;
-          transition: all 0.15s ease;
-          box-shadow: 0 6px 20px -4px rgba(0, 0, 0, 0.25);
+          transition: background-color 210ms var(--ease), box-shadow 210ms var(--ease), opacity 210ms var(--ease);
+          box-shadow: var(--elev-control);
         }
         #ai-examiner .ex-run:hover:not(:disabled) {
           background: var(--acc-hover);
+          box-shadow: var(--elev-surface);
         }
         #ai-examiner .ex-run:disabled {
           opacity: 0.45;
@@ -1386,7 +1389,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
           color: #fff;
           border: 1px solid rgba(255, 255, 255, 0.12);
           background: radial-gradient(90% 130% at 0% 0%, color-mix(in srgb, var(--c) 42%, #0f1219) 0%, #0f1219 70%);
-          box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.45);
+          box-shadow: var(--elev-card);
         }
         #ai-examiner .ex-hero.mid {
           --c: var(--mid);
@@ -1414,7 +1417,6 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
         }
         #ai-examiner .ex-arc {
           stroke: #fff;
-          filter: drop-shadow(0 0 8px var(--c));
           transition: stroke-dashoffset 1.6s cubic-bezier(0.2, 0.8, 0.2, 1);
         }
         #ai-examiner .ex-pc {
@@ -1514,6 +1516,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
           border-radius: 16px;
           padding: 16px 20px;
           margin-bottom: 12px;
+          box-shadow: var(--elev-surface);
         }
         #ai-examiner .ex-mkh {
           display: flex;
@@ -1566,6 +1569,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
           border-radius: 18px;
           margin-bottom: 14px;
           overflow: hidden;
+          box-shadow: var(--elev-surface);
         }
         #ai-examiner .ex-qh {
           display: flex;

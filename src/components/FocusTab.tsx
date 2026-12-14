@@ -104,7 +104,7 @@ function FlipCard({ value, label, dim }: { value: string; label: string; dim: bo
     return () => clearTimeout(t);
   }, [value, cur]);
 
-  const face = "absolute inset-x-0 overflow-hidden border-x border-accent/40";
+  const face = "absolute inset-x-0 overflow-hidden border-x border-line-strong";
   const digits = (v: string) => (
     <span className="font-timer block w-full text-center leading-none tabular-nums">{v}</span>
   );
@@ -112,8 +112,8 @@ function FlipCard({ value, label, dim }: { value: string; label: string; dim: bo
   return (
     <div className="flex flex-col items-center gap-[0.12em]">
       <div
-        className={`relative select-none ${dim ? "text-ink-2" : "text-ink"}`}
-        style={{ width: "1.55em", height: "1.75em", perspective: "1000px", fontSize: "1em", filter: "drop-shadow(0 0 0.18em color-mix(in srgb, var(--accent) 28%, transparent))" }}
+        className={`relative select-none rounded-[0.2em] elevation-card ${dim ? "text-ink-2" : "text-ink"}`}
+        style={{ width: "1.55em", height: "1.75em", perspective: "1000px", fontSize: "1em" }}
       >
         {/* upper half: the new value */}
         <div className={`${face} top-0 h-1/2 rounded-t-[0.2em] border-t bg-card`}>
@@ -223,7 +223,7 @@ function ElapsedBar({ fraction, className = "" }: { fraction: number; className?
   );
 }
 
-const card = "rounded-2xl border border-line bg-card";
+const card = "rounded-2xl border border-line bg-card elevation-surface";
 
 export default function FocusTab({
   focusModeActive,
@@ -589,7 +589,7 @@ export default function FocusTab({
 
   /** Start, pause, lap and reset for the current mode. The same buttons serve both views. */
   const renderControls = (large: boolean) => {
-    const base = `inline-flex items-center justify-center gap-2 rounded-xl text-sm font-medium transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 ${
+    const base = `inline-flex items-center justify-center gap-2 rounded-xl text-sm font-medium elevation-control transition-[background-color,border-color,color,box-shadow,transform] duration-200 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 ${
       large ? "h-14 px-7" : "h-12 px-5"
     }`;
     const primary = `${base} bg-accent text-on-accent hover:bg-accent-hover ${large ? "min-w-44" : "min-w-36"}`;
@@ -786,7 +786,7 @@ export default function FocusTab({
                         <motion.span
                           layoutId="focus-mode-pill"
                           transition={{ duration: 0.22, ease: EASE }}
-                          className="absolute inset-0 rounded-[10px] border border-line-strong bg-raised"
+                          className="absolute inset-0 rounded-[10px] border border-line-strong bg-raised shadow-control"
                         />
                       )}
                       <span className="relative inline-flex items-center gap-1.5">
@@ -814,7 +814,9 @@ export default function FocusTab({
           {/* The clock */}
           <section
             aria-label={isStopwatch ? "Stopwatch" : "Timer"}
-            className={`${card} flex flex-col items-center px-4 py-8 sm:px-10 sm:py-10`}
+            className={`${card} flex flex-col items-center px-4 py-8 sm:px-10 sm:py-10 ${
+              running ? "elevation-focus border-accent/25" : ""
+            }`}
           >
             <div className="flex w-full items-center justify-between gap-3">
               <span className="text-[13px] text-ink-2">{modeLabel}</span>

@@ -57,7 +57,7 @@ export default function SecurityLockdownModal({
 
   return (
     <div className="fixed inset-0 z-[99999] bg-black/90 backdrop-blur-2xl flex items-center justify-center p-4 select-none animate-in fade-in duration-300">
-      <div className="max-w-xl w-full bg-card border-2 border-bad/40 rounded-3xl p-6 md:p-8 shadow-sm relative overflow-hidden text-ink space-y-6">
+      <div role="dialog" aria-modal="true" className="max-w-xl w-full bg-card border-2 border-bad/40 rounded-3xl p-6 md:p-8 elevation-modal relative overflow-hidden text-ink space-y-6">
         
         {/* Ambient Threat Glow */}
         <div className="absolute -top-24 -right-24 w-64 h-64 bg-bad/15 rounded-full blur-3xl pointer-events-none" />
@@ -128,7 +128,7 @@ export default function SecurityLockdownModal({
             <button
               type="button"
               onClick={handleStartChallenge}
-              className="flex-1 py-3 px-5 hover:bg-accent-hover text-on-accent font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition shadow-lg shadow-black/10 cursor-pointer bg-accent"
+              className="flex-1 py-3 px-5 hover:bg-accent-hover text-on-accent font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition elevation-control cursor-pointer bg-accent"
             >
               <KeyRound size={16} />
               <span>Verify Human Identity & Clear Lockdown</span>

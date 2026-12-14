@@ -112,7 +112,7 @@ export const getExamUrgencyTheme = (
             : "bg-accent/20 text-accent-text border border-accent/40 shadow-sm",
           cardBg: isLight ? "bg-card/95" : "bg-card/95",
           borderColor: isLight ? "border-accent/30 ring-1 ring-accent/20" : "border-accent/45 ring-1 ring-accent/25",
-          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          glowShadow: "elevation-interactive",
           titleColor: isLight ? "text-ink" : "text-ink",
           subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
           pillBg: isLight ? "bg-well" : "bg-well",
@@ -129,7 +129,7 @@ export const getExamUrgencyTheme = (
           badgeClasses: isLight ? "bg-raised text-info-text border border-info/30" : "bg-info/20 text-info-text border border-info/40 shadow-sm",
           cardBg: isLight ? "bg-card/95" : "bg-card/95",
           borderColor: isLight ? "border-info/30 ring-1 ring-info/20" : "border-info/40 ring-1 ring-info/25",
-          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          glowShadow: "elevation-interactive",
           titleColor: isLight ? "text-ink" : "text-ink",
           subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
           pillBg: isLight ? "bg-well" : "bg-well",
@@ -146,7 +146,7 @@ export const getExamUrgencyTheme = (
           badgeClasses: isLight ? "bg-ok-soft text-ok-text border border-ok/30" : "bg-ok/20 text-ok-text border border-ok/40 shadow-sm",
           cardBg: isLight ? "bg-card/95" : "bg-card/95",
           borderColor: isLight ? "border-ok/30 ring-1 ring-ok/20" : "border-ok/40 ring-1 ring-ok/25",
-          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          glowShadow: "elevation-interactive",
           titleColor: isLight ? "text-ink" : "text-ink",
           subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
           pillBg: isLight ? "bg-well" : "bg-well",
@@ -163,7 +163,7 @@ export const getExamUrgencyTheme = (
           badgeClasses: isLight ? "bg-raised text-accent-text border border-warn/30" : "bg-warn/20 text-warn-text border border-warn/40 shadow-sm",
           cardBg: isLight ? "bg-card/95" : "bg-card/95",
           borderColor: isLight ? "border-warn/30 ring-1 ring-warn/20" : "border-warn/40 ring-1 ring-warn/25",
-          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          glowShadow: "elevation-interactive",
           titleColor: isLight ? "text-ink" : "text-ink",
           subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
           pillBg: isLight ? "bg-well" : "bg-well",
@@ -180,7 +180,7 @@ export const getExamUrgencyTheme = (
           badgeClasses: isLight ? "bg-warn-soft text-warn-text border border-warn/50" : "bg-warn/20 text-warn-text border border-warn/40 shadow-sm",
           cardBg: isLight ? "bg-card/95" : "bg-card/95",
           borderColor: isLight ? "border-warn/50 ring-1 ring-warn/20" : "border-warn/40 ring-1 ring-warn/25",
-          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          glowShadow: "elevation-interactive",
           titleColor: isLight ? "text-ink" : "text-ink",
           subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
           pillBg: isLight ? "bg-well" : "bg-well",
@@ -197,7 +197,7 @@ export const getExamUrgencyTheme = (
           badgeClasses: isLight ? "bg-bad-soft text-bad-text border border-bad/30" : "bg-bad/20 text-bad-text border border-bad/40 shadow-sm",
           cardBg: isLight ? "bg-card/95" : "bg-card/95",
           borderColor: isLight ? "border-bad/30 ring-1 ring-bad/20" : "border-bad/40 ring-1 ring-bad/25",
-          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          glowShadow: "elevation-interactive",
           titleColor: isLight ? "text-ink" : "text-ink",
           subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
           pillBg: isLight ? "bg-well" : "bg-well",
@@ -214,7 +214,7 @@ export const getExamUrgencyTheme = (
           badgeClasses: isLight ? "bg-well text-ink-2 border border-line" : "bg-raised/20 text-ink-2 border border-line/40",
           cardBg: isLight ? "bg-card/95" : "bg-card/95",
           borderColor: isLight ? "border-line ring-1 ring-line-strong/20" : "border-line/30 ring-1 ring-line-strong/15",
-          glowShadow: isLight ? "shadow-md" : "shadow-md",
+          glowShadow: "elevation-interactive",
           titleColor: isLight ? "text-ink" : "text-ink",
           subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
           pillBg: isLight ? "bg-well" : "bg-well",
@@ -264,9 +264,7 @@ export const getExamUrgencyTheme = (
       borderColor: isLight 
         ? "border-bad/30 ring-1 ring-bad/30" 
         : "border-bad/50 ring-1 ring-bad/30",
-      glowShadow: isLight 
-        ? "shadow-md" 
-        : "shadow-md",
+      glowShadow: "elevation-interactive",
       titleColor: isLight ? "text-ink" : "text-ink",
       subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
       pillBg: isLight ? "bg-well" : "bg-well",
@@ -290,9 +288,7 @@ export const getExamUrgencyTheme = (
       borderColor: isLight 
         ? "border-bad/30 ring-1 ring-bad/25" 
         : "border-bad/40 ring-1 ring-bad/20",
-      glowShadow: isLight 
-        ? "shadow-md" 
-        : "shadow-md",
+      glowShadow: "elevation-interactive",
       titleColor: isLight ? "text-ink" : "text-ink",
       subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
       pillBg: isLight ? "bg-well" : "bg-well",
@@ -316,9 +312,7 @@ export const getExamUrgencyTheme = (
       borderColor: isLight 
         ? "border-warn/50 ring-1 ring-warn/25" 
         : "border-warn/40 ring-1 ring-warn/20",
-      glowShadow: isLight 
-        ? "shadow-md" 
-        : "shadow-md",
+      glowShadow: "elevation-interactive",
       titleColor: isLight ? "text-ink" : "text-ink",
       subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
       pillBg: isLight ? "bg-well" : "bg-well",
@@ -342,9 +336,7 @@ export const getExamUrgencyTheme = (
       borderColor: isLight 
         ? "border-warn/50 ring-1 ring-warn/25" 
         : "border-warn/40 ring-1 ring-warn/20",
-      glowShadow: isLight 
-        ? "shadow-md" 
-        : "shadow-md",
+      glowShadow: "elevation-interactive",
       titleColor: isLight ? "text-ink" : "text-ink",
       subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
       pillBg: isLight ? "bg-well" : "bg-well",
@@ -368,9 +360,7 @@ export const getExamUrgencyTheme = (
       borderColor: isLight 
         ? "border-accent/30 ring-1 ring-accent/25" 
         : "border-accent/45 ring-1 ring-accent/25",
-      glowShadow: isLight 
-        ? "shadow-md" 
-        : "shadow-md",
+      glowShadow: "elevation-interactive",
       titleColor: isLight ? "text-ink" : "text-ink",
       subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
       pillBg: isLight ? "bg-well" : "bg-well",
@@ -394,9 +384,7 @@ export const getExamUrgencyTheme = (
       borderColor: isLight 
         ? "border-ok/30 ring-1 ring-ok/25" 
         : "border-accent/40 ring-1 ring-accent/20",
-      glowShadow: isLight 
-        ? "shadow-md" 
-        : "shadow-md",
+      glowShadow: "elevation-interactive",
       titleColor: isLight ? "text-ink" : "text-ink",
       subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
       pillBg: isLight ? "bg-well" : "bg-well",
@@ -420,9 +408,7 @@ export const getExamUrgencyTheme = (
       borderColor: isLight 
         ? "border-ok/30 ring-1 ring-ok/20" 
         : "border-info/35 ring-1 ring-info/15",
-      glowShadow: isLight 
-        ? "shadow-md" 
-        : "shadow-md",
+      glowShadow: "elevation-interactive",
       titleColor: isLight ? "text-ink" : "text-ink",
       subtitleColor: isLight ? "text-ink-3" : "text-ink-3",
       pillBg: isLight ? "bg-well" : "bg-well",
@@ -1064,10 +1050,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
       {activeSubView === "exams" && (
         <div className="space-y-6 animate-in fade-in duration-200">
           
-          {/* URGENCY SPECTRUM LEGEND & FILTER BAR */}
-          <div className={`p-3 sm:p-4 rounded-3xl border transition ${
-            isLight ? "bg-card/90 border-line shadow-xs" : "bg-card/95 border-ink/10 shadow-xs"
-          }`}>
+          <div className="p-3 sm:p-4 rounded-3xl border bg-card border-line elevation-surface transition">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <span className={`text-xs font-mono font-bold uppercase tracking-wider ${isLight ? "text-ink-2" : "text-accent-text"}`}>
@@ -1092,15 +1075,11 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                       key={tier.id}
                       onClick={() => setSelectedUrgencyTier(isSelected ? null : tier.id)}
                       className={`px-2.5 py-1 rounded-xl border text-xs font-mono font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                        isSelected
-                          ? isLight 
-                            ? "ring-2 ring-accent shadow-xs scale-105" 
-                            : "ring-2 ring-accent shadow-xs scale-105"
-                          : ""
+                        isSelected ? "ring-2 ring-accent shadow-control" : ""
                       } ${isLight ? tier.lightBadge : tier.darkBadge}`}
                       title={`Filter by ${tier.name} (${tier.label})`}
                     >
-                      <span className={`w-2.5 h-2.5 rounded-full ${isLight ? tier.lightDot : tier.darkDot} shrink-0 shadow-xs`} />
+                      <span className={`w-2.5 h-2.5 rounded-full ${isLight ? tier.lightDot : tier.darkDot} shrink-0`} />
                       <span>{tier.label}</span>
                     </button>
                   );
@@ -1112,9 +1091,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
           {/* EXAM CARDS GRID */}
           {filteredExams.length === 0 ? (
             /* Empty State */
-            <div className={`p-8 sm:p-12 rounded-3xl border text-center space-y-4 ${
-              isLight ? "bg-card border-line" : "bg-card/95 border-ink/10 shadow-md"
-            }`}>
+            <div className="p-8 sm:p-12 rounded-3xl border bg-card border-line elevation-surface text-center space-y-4">
               <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto ${
                 isLight 
                   ? "bg-accent-soft border border-accent/30 text-accent-text" 
@@ -1167,9 +1144,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                     });
                     setIsAddExamOpen(true);
                   }}
-                  className={`px-5 py-2.5 rounded-xl text-xs font-bold ${
-                    isLight ? "bg-accent hover:bg-accent-hover" : "bg-accent hover:bg-accent-hover shadow-lg shadow-sm/30"
-                  } text-ink transition inline-flex items-center gap-2 cursor-pointer shadow-xs`}
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-accent hover:bg-accent-hover text-on-accent elevation-control transition inline-flex items-center gap-2 cursor-pointer"
                 >
                   <Plus size={16} />
                   <span>Create Your First Exam</span>
@@ -1185,7 +1160,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                 return (
                   <div
                     key={exam.id}
-                    className={`p-5 sm:p-6 rounded-3xl border transition duration-200 ${urgency.glowShadow} hover:shadow-lg flex flex-col justify-between gap-5 relative group ${urgency.cardBg} ${urgency.borderColor}`}
+                    className={`p-5 sm:p-6 rounded-3xl border transition duration-200 ${urgency.glowShadow} flex flex-col justify-between gap-5 relative group ${urgency.cardBg} ${urgency.borderColor}`}
                   >
                     {/* Top Row: Title, Paper Code, Urgency Badge, Date & Actions */}
                     <div>
@@ -1317,9 +1292,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
               SEASON TIMELINE PROGRESS BAR (MATCHING SCREENSHOT 1 BOTTOM BAR)
           ========================================================================= */}
           {exams.length > 0 && (
-            <div className={`p-4 sm:p-5 rounded-3xl border shadow-xs flex flex-col sm:flex-row items-center gap-4 ${
-              isLight ? "bg-card border-line" : "bg-canvas/85 border-ink/10 shadow-md backdrop-blur-xl"
-            }`}>
+            <div className="p-4 sm:p-5 rounded-3xl border bg-card border-line elevation-surface flex flex-col sm:flex-row items-center gap-4">
               {/* Progress Percentage & Dots Track */}
               <div className="flex-1 w-full flex items-center gap-3">
                 <div className="relative flex-1 h-3 rounded-full bg-black/10 dark:bg-ink/10 overflow-visible flex items-center">
@@ -1377,10 +1350,10 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
           
           {/* 1. THINK YOU'D WIN? BANNER CARD (MATCHING SCREENSHOT 2) */}
           {showFriendBanner && (
-            <div className={`p-4 sm:p-5 rounded-3xl border relative transition shadow-xs ${
+            <div className={`p-4 sm:p-5 rounded-3xl border relative transition elevation-surface ${
               isLight 
-                ? " border-line bg-accent-soft" 
-                : " border-accent/35 shadow-md bg-well"
+                ? "border-line bg-accent-soft" 
+                : "border-accent/35 bg-card"
             }`}>
               <button
                 onClick={() => setShowFriendBanner(false)}
@@ -1415,9 +1388,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
           {/* =========================================================================
               PENDING FRIEND REQUESTS SECTION (OPTION TO ACCEPT FRIEND REQUESTS)
           ========================================================================= */}
-          <div className={`p-5 sm:p-6 rounded-3xl border shadow-xs space-y-4 ${
-            isLight ? "bg-card border-line" : "bg-canvas/85 border-ink/10 shadow-md backdrop-blur-xl"
-          }`}>
+          <div className="p-5 sm:p-6 rounded-3xl border bg-card border-line elevation-surface space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className={`w-9 h-9 rounded-2xl ${
@@ -1556,9 +1527,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
           </div>
 
           {/* 2. PROFILE & INVITE CONTROLS CARD (MATCHING SCREENSHOT 2) */}
-          <div className={`p-5 sm:p-6 rounded-3xl border shadow-xs space-y-5 ${
-            isLight ? "bg-card border-line" : "bg-canvas/85 border-ink/10 shadow-md backdrop-blur-xl"
-          }`}>
+          <div className="p-5 sm:p-6 rounded-3xl border bg-card border-line elevation-surface space-y-5">
             
             {/* YOUR USERNAME ROW */}
             <div className="space-y-1.5">
@@ -1682,12 +1651,10 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                 <button
                   type="submit"
                   disabled={!addFriendInput.trim()}
-                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold ${
-                    isLight ? "bg-accent hover:bg-accent-hover" : "bg-accent hover:bg-accent-hover shadow-lg shadow-sm/30"
-                  } disabled:opacity-50 text-ink transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-[0.98]`}
+                  className="px-5 py-2.5 rounded-2xl text-xs font-bold bg-accent hover:bg-accent-hover disabled:opacity-50 text-on-accent elevation-control transition flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
                 >
                   <span>Send</span>
-                  <ArrowRight size={13} className={isLight ? "text-accent-text" : ""} />
+                  <ArrowRight size={13} />
                 </button>
               </div>
 
@@ -1700,9 +1667,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
           </div>
 
           {/* 3. LEADERBOARD CARD (MATCHING SCREENSHOT 2) */}
-          <div className={`p-5 sm:p-6 rounded-3xl border shadow-xs space-y-4 ${
-            isLight ? "bg-card border-line" : "bg-canvas/85 border-ink/10 shadow-md backdrop-blur-xl"
-          }`}>
+          <div className="p-5 sm:p-6 rounded-3xl border bg-card border-line elevation-surface space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <div className="flex items-center gap-2">
@@ -1737,7 +1702,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                       entry.isCurrentUser
                         ? isLight
                           ? "bg-accent-soft border-line"
-                          : "bg-well border-accent/40 shadow-md"
+                          : "bg-well border-accent/40"
                         : isLight
                         ? "bg-well border-line"
                         : "bg-well/90 border-ink/10"
@@ -1747,7 +1712,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                       {/* Rank Medal / Badge */}
                       <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black font-mono text-xs shrink-0 ${
                         isFirst 
-                          ? "bg-warn text-warn-text shadow-xs" 
+                          ? "bg-warn text-warn-text" 
                           : isSecond 
                           ? "bg-raised text-ink" 
                           : isThird 
@@ -1820,11 +1785,11 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
       ========================================================================= */}
       {isAddExamOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
-          <div className={`w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl sm:rounded-[32px] border shadow-2xl my-auto p-5 sm:p-8 space-y-5 transition ${
-            isLight 
-              ? "bg-well border-line text-ink" 
-              : "bg-card border-line text-ink shadow-lg"
-          }`}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl sm:rounded-[32px] border bg-card border-line text-ink elevation-modal my-auto p-5 sm:p-8 space-y-5 transition"
+          >
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -1990,9 +1955,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                         onClick={() => setExamForm({ ...examForm, cardColor: colorOpt.id as any })}
                         className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer select-none ${
                           isSelected
-                            ? isLight
-                              ? "bg-accent text-on-accent shadow-md shadow-sm/25 border border-transparent font-semibold"
-                              : "bg-accent text-on-accent shadow-md shadow-sm/25 border border-transparent font-semibold"
+                            ? "bg-accent text-on-accent shadow-control border border-transparent font-semibold"
                             : isLight
                             ? "bg-card border border-line text-ink hover:bg-raised"
                             : "bg-well border border-ink/10 text-ink hover:bg-well"
@@ -2028,11 +1991,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className={`px-6 py-2.5 rounded-2xl ${
-                    isLight
-                      ? "bg-accent hover:bg-accent-hover shadow-sm/30"
-                      : "bg-accent hover:bg-accent-hover shadow-sm/30"
-                  } text-ink text-sm font-semibold shadow-md active:scale-[0.97] transition cursor-pointer`}
+                  className="px-6 py-2.5 rounded-2xl bg-accent hover:bg-accent-hover text-on-accent text-sm font-semibold elevation-control active:scale-[0.98] transition cursor-pointer"
                 >
                   Save
                 </button>

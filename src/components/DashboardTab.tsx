@@ -99,7 +99,7 @@ function Card({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.38, ease: EASE, delay: 0.04 + index * 0.05 }}
-      className={`rounded-2xl border border-line bg-card p-5 ${className}`}
+      className={`rounded-2xl border border-line bg-card p-5 elevation-surface ${className}`}
     >
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold text-ink">{title}</h2>
@@ -136,9 +136,9 @@ function EmptyState({ title, body, action }: { title: string; body: string; acti
 }
 
 const secondaryButton =
-  "inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-[13px] font-medium text-ink-2 transition-colors duration-150 hover:bg-well hover:text-ink";
+  "inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-card px-3 text-[13px] font-medium text-ink-2 elevation-control transition-colors duration-200 hover:bg-well hover:text-ink";
 const primaryButton =
-  "inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover active:scale-[0.98]";
+  "inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-on-accent transition-colors duration-200 hover:bg-accent-hover active:scale-[0.98]";
 
 export default function DashboardTab({
   plannerTasks,
@@ -384,6 +384,7 @@ export default function DashboardTab({
           <Card
             title="Focus timer"
             index={2}
+            className={timerRunning ? "elevation-focus border-accent/30" : ""}
             aside={<span className="text-[13px] text-ink-3 tabular">{focusMinutesSelected} min session</span>}
           >
             <div className="flex items-end justify-between gap-4">

@@ -143,13 +143,7 @@ export default function HabitCompletionChart({
     const data: DayTrendData = payload[0].payload;
 
     return (
-      <div
-        className={`p-3 rounded-xl border shadow-xl backdrop-blur-md text-xs z-50 min-w-[200px] max-w-[280px] transition ${
-          isLight
-            ? "bg-card/95 border-line text-ink shadow-sm/10"
-            : "bg-well/95 border-line text-ink shadow-black/40"
-        }`}
-      >
+      <div className="p-3 rounded-xl border bg-card border-line text-ink elevation-popover text-xs z-50 min-w-[200px] max-w-[280px] transition">
         <div className="flex items-center justify-between pb-2 mb-2 border-b border-inherit">
           <div className="flex items-center gap-1.5 font-semibold">
             <Calendar size={13} className={isLight ? "text-accent-text" : "text-accent-text"} />
@@ -230,13 +224,7 @@ export default function HabitCompletionChart({
   const maxY = metricMode === "count" ? Math.max(1, habits.length) : 100;
 
   return (
-    <div
-      className={`rounded-2xl border p-5 transition duration-200 ${
-        isLight
-          ? "bg-card border-line shadow-sm"
-          : "bg-well border-line shadow-md shadow-black/20"
-      }`}
-    >
+    <div className="rounded-2xl border bg-card border-line elevation-surface p-5 transition duration-200">
       {/* Top Header & Interactive Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-inherit">
         <div>
@@ -259,11 +247,7 @@ export default function HabitCompletionChart({
               onClick={() => setMetricMode("count")}
               className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
                 metricMode === "count"
-                  ? isLight
-                    ? "bg-accent text-on-accent shadow-xs font-semibold"
-                    : "bg-accent text-on-accent font-semibold"
-                  : isLight
-                  ? "text-ink-3 hover:text-ink"
+                  ? "bg-accent text-on-accent shadow-control font-semibold"
                   : "text-ink-3 hover:text-ink"
               }`}
             >
@@ -274,11 +258,7 @@ export default function HabitCompletionChart({
               onClick={() => setMetricMode("rate")}
               className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
                 metricMode === "rate"
-                  ? isLight
-                    ? "bg-accent text-on-accent shadow-xs font-semibold"
-                    : "bg-accent text-on-accent font-semibold"
-                  : isLight
-                  ? "text-ink-3 hover:text-ink"
+                  ? "bg-accent text-on-accent shadow-control font-semibold"
                   : "text-ink-3 hover:text-ink"
               }`}
             >
@@ -287,22 +267,14 @@ export default function HabitCompletionChart({
           </div>
 
           {/* Area vs Bar toggle */}
-          <div
-            className={`flex items-center p-0.5 rounded-lg border text-xs font-medium ${
-              isLight ? "bg-well border-line" : "bg-card border-line"
-            }`}
-          >
+          <div className="flex items-center p-0.5 rounded-lg border bg-well border-line text-xs font-medium">
             <button
               type="button"
               onClick={() => setChartType("area")}
               title="Area chart"
               className={`px-2 py-1 rounded-md transition cursor-pointer flex items-center gap-1 ${
                 chartType === "area"
-                  ? isLight
-                    ? "bg-accent text-on-accent shadow-xs font-semibold"
-                    : "bg-accent text-on-accent font-semibold"
-                  : isLight
-                  ? "text-ink-3 hover:text-ink"
+                  ? "bg-accent text-on-accent shadow-control font-semibold"
                   : "text-ink-3 hover:text-ink"
               }`}
             >
@@ -315,11 +287,7 @@ export default function HabitCompletionChart({
               title="Bar chart"
               className={`px-2 py-1 rounded-md transition cursor-pointer flex items-center gap-1 ${
                 chartType === "bar"
-                  ? isLight
-                    ? "bg-accent text-on-accent shadow-xs font-semibold"
-                    : "bg-accent text-on-accent font-semibold"
-                  : isLight
-                  ? "text-ink-3 hover:text-ink"
+                  ? "bg-accent text-on-accent shadow-control font-semibold"
                   : "text-ink-3 hover:text-ink"
               }`}
             >

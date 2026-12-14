@@ -69,6 +69,7 @@ import CommandPalette, { PaletteCommand } from "./components/CommandPalette";
 import AuthModal from "./components/AuthModal";
 import { ALL_TABS } from "./lib/nav";
 import { isCloudAccount } from "./lib/account";
+import { classifyGoogleAuthError } from "./lib/authError";
 import { pageVariants } from "./lib/motion";
 import Celebration from "./components/Celebration";
 import DashboardTab from "./components/DashboardTab";
@@ -242,24 +243,25 @@ export default function App() {
         setDismissedOnboarding(true);
       }
     } catch (err: any) {
-      console.error("Google sign-in error:", err);
-      const code = err?.code || "";
-      const msg = err?.message || String(err);
+      const detectedHostname = typeof window !== "undefined" ? window.location.hostname : "engeznafsak.com";
+      const classified = classifyGoogleAuthError(err, detectedHostname);
 
-      if (code === "auth/popup-closed-by-user" || msg.includes("popup-closed-by-user")) {
-        setAuthError("Google Sign-In window was closed. Please try again when ready.");
-      } else if (code === "auth/popup-blocked" || msg.includes("popup-blocked")) {
-        setAuthError("Popups were blocked by your browser. Please allow popups for this site, or sign in using Email below.");
-      } else if (code === "auth/unauthorized-domain" || msg.includes("unauthorized-domain")) {
-        const detectedHostname = typeof window !== "undefined" ? window.location.hostname : "engeznafsak.com";
-        setUnauthorizedDomain(detectedHostname);
-        setAuthError(`DOMAIN_UNAUTHORIZED:${detectedHostname}`);
-      } else if (code === "auth/operation-not-allowed" || msg.includes("operation-not-allowed")) {
-        setAuthError("Google Sign-In provider is not enabled yet in Firebase Authentication Console. You can sign in using Email below.");
-      } else if (code === "auth/account-exists-with-different-credential") {
-        setAuthError("An account already exists with this email address. Please sign in using your email and password below.");
+      if (classified.isExpectedHandledState) {
+        console.warn("Google sign-in notice:", classified.code || classified.message);
       } else {
-        setAuthError(msg || "Could not complete Google Sign-In. You can also sign in with Email below.");
+        console.error("Google sign-in error:", err);
+      }
+
+      if (classified.unauthorizedDomain) {
+        setUnauthorizedDomain(classified.unauthorizedDomain);
+      }
+      setAuthError(classified.message);
+
+      // Ensure the sign-in modal is visible so errors triggered from SettingsTab or elsewhere are shown to the user.
+      setSignInRequested(true);
+      setLandingPassed(true);
+      if (!currentUser) {
+        setDismissedOnboarding(false);
       }
     } finally {
       setIsGoogleLoading(false);
@@ -2118,12 +2120,14 @@ export default function App() {
 
   const handleOpenAuthModal = async () => {
     setSignInRequested(true);
+    setLandingPassed(true);
     setDismissedOnboarding(false);
     setEmail("");
     setPassword("");
     setDisplayName("");
     setAuthFormError(null);
     setAuthError(null);
+    setUnauthorizedDomain(null);
   };
 
   const handleLogout = async () => {

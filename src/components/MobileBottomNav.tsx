@@ -65,7 +65,7 @@ export default function MobileBottomNav({
     <>
       <nav
         aria-label="Main"
-        className="safe-area-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas px-2 pt-1.5 md:hidden"
+        className="safe-area-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas elevation-nav-up px-2 pt-1.5 md:hidden"
       >
         <div className="mx-auto flex max-w-md items-stretch gap-1">
           {dock.map((tab) => {
@@ -84,7 +84,7 @@ export default function MobileBottomNav({
                 {active && (
                   <motion.span
                     layoutId="dock-active"
-                    className="absolute inset-0 rounded-lg bg-well"
+                    className="absolute inset-0 rounded-lg border border-line bg-card elevation-control"
                     transition={{ type: "spring", stiffness: 520, damping: 42 }}
                   />
                 )}
@@ -138,7 +138,7 @@ export default function MobileBottomNav({
               initial={{ y: "100%" }}
               animate={{ y: 0, transition: { duration: 0.34, ease: EASE } }}
               exit={{ y: "100%", transition: { duration: 0.2, ease: EASE } }}
-              className="safe-area-bottom absolute inset-x-0 bottom-0 rounded-t-2xl border-t border-line bg-card px-4 pb-4 pt-3"
+              className="safe-area-bottom absolute inset-x-0 bottom-0 rounded-t-2xl border-t border-line bg-card elevation-modal px-4 pb-4 pt-3"
             >
               <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-line-strong" aria-hidden="true" />
               <div className="mb-2 flex items-center justify-between">
@@ -164,7 +164,7 @@ export default function MobileBottomNav({
                       type="button"
                       onClick={() => go(tab.id)}
                       aria-current={active ? "page" : undefined}
-                      className={`relative flex min-h-[72px] flex-col items-center justify-center gap-2 rounded-xl border px-2 text-[13px] font-medium transition-colors duration-150 ${
+                      className={`relative flex min-h-[72px] flex-col items-center justify-center gap-2 rounded-xl border px-2 text-[13px] font-medium elevation-control transition-colors duration-150 ${
                         active ? "border-line-strong bg-well text-ink" : "border-line bg-card text-ink-2 active:bg-well"
                       }`}
                     >

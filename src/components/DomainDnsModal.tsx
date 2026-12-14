@@ -84,12 +84,10 @@ export const DomainDnsModal: React.FC<DomainDnsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
-      <div 
-        className={`w-full max-w-2xl rounded-3xl border shadow-2xl overflow-hidden transition my-auto ${
-          isLight 
-            ? "bg-well border-line text-ink" 
-            : "bg-well border-line text-ink"
-        }`}
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-2xl rounded-3xl border bg-card border-line text-ink elevation-modal overflow-hidden transition my-auto"
       >
         {/* MODAL HEADER */}
         <div className={`p-4 sm:p-6 border-b flex items-center justify-between gap-3 ${
@@ -104,7 +102,7 @@ export const DomainDnsModal: React.FC<DomainDnsModalProps> = ({
                 <h3 className="font-extrabold text-base sm:text-lg font-sans tracking-tight">
                   DNS & Domain Hub
                 </h3>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-ok/15 border border-ok/30 text-ok-text dark:text-ok-text flex items-center gap-1.5 shadow-2xs">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-ok/15 border border-ok/30 text-ok-text dark:text-ok-text flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-ok animate-pulse" />
                   {isConnected ? "Connected & Verified" : "Live Ready"}
                 </span>

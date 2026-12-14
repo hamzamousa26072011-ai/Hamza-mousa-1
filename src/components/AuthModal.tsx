@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, Check, Copy, Eye, EyeOff, Globe, Loader2, LogIn, ShieldCheck, X, Zap } from "lucide-react";
 import { EngezBrandLogo } from "./EngezBrandLogo";
 import { EASE, scrimVariants } from "../lib/motion";
+import { getCustomDnsInfo } from "../lib/classroom";
 
 export type AuthMethod = "options" | "email_login" | "email_signup";
 
@@ -123,7 +124,7 @@ export default function AuthModal(props: AuthModalProps) {
             initial={{ opacity: 0, y: 14, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.34, ease: EASE } }}
             exit={{ opacity: 0, y: 8, scale: 0.985, transition: { duration: 0.16, ease: EASE } }}
-            className="relative my-auto w-full max-w-[420px] rounded-2xl border border-line-strong bg-card p-6 shadow-lg outline-none sm:p-8"
+            className="relative my-auto w-full max-w-[420px] rounded-2xl border border-line-strong bg-card p-6 elevation-modal outline-none sm:p-8"
           >
             {onClose && (
               <button
@@ -197,7 +198,7 @@ export default function AuthModal(props: AuthModalProps) {
                     <li>
                       Open the{" "}
                       <a
-                        href="https://console.firebase.google.com/project/engeznafsak-web/authentication/settings"
+                        href={getCustomDnsInfo().firebaseConsoleUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="font-medium text-accent-text underline underline-offset-2"
@@ -283,7 +284,7 @@ export default function AuthModal(props: AuthModalProps) {
                     {seg.active && (
                       <motion.span
                         layoutId="auth-seg"
-                        className="absolute inset-0 rounded-md border border-line bg-card shadow-sm"
+                        className="absolute inset-0 rounded-md border border-line bg-card shadow-control"
                         transition={{ type: "spring", stiffness: 520, damping: 42 }}
                       />
                     )}

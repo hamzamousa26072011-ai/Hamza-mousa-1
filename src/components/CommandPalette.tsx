@@ -109,7 +109,7 @@ export default function CommandPalette({ open, onClose, commands }: CommandPalet
             initial={{ opacity: 0, y: -10, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.2, ease: EASE } }}
             exit={{ opacity: 0, y: -6, scale: 0.985, transition: { duration: 0.12, ease: EASE } }}
-            className="relative w-full max-w-[560px] overflow-hidden rounded-2xl border border-line-strong bg-card shadow-lg"
+            className="relative w-full max-w-[560px] overflow-hidden rounded-2xl border border-line-strong bg-card elevation-modal"
           >
             <div className="flex items-center gap-3 border-b border-line px-4">
               <Search size={17} className="shrink-0 text-ink-3" />

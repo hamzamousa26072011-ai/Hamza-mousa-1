@@ -72,7 +72,7 @@ export default function ConfirmDialog({
             initial={{ opacity: 0, y: 10, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.28, ease: EASE } }}
             exit={{ opacity: 0, y: 6, scale: 0.985, transition: { duration: 0.14, ease: EASE } }}
-            className="w-full max-w-[380px] rounded-2xl border border-line-strong bg-card p-6 shadow-lg"
+            className="w-full max-w-[380px] rounded-2xl border border-line-strong bg-card p-6 elevation-modal"
           >
             <h2 id={titleId} className="text-base font-semibold text-ink">
               {title}
