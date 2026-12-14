@@ -910,17 +910,17 @@ export default function App() {
 
     // Keep the browser chrome, favicon and touch icon in step with the active theme
     const themeColor = document.querySelector<HTMLMetaElement>("meta[name='theme-color']");
-    if (themeColor) themeColor.content = settings.themeMode === "light" ? "#f5f1e8" : "#12110f";
+    if (themeColor) themeColor.content = settings.themeMode === "light" ? "#f0e7d6" : "#020a10";
     const favicon = document.querySelector<HTMLLinkElement>("link[rel*='icon']");
     const appleIcon = document.querySelector<HTMLLinkElement>("link[rel='apple-touch-icon']");
     const iconPath = settings.themeMode === "light"
-      ? "/engez_brand_emblem.svg?v=5"
-      : "/engez_brand_emblem_dark.svg?v=5";
+      ? "/engez_brand_emblem.svg?v=6"
+      : "/engez_brand_emblem_dark.svg?v=6";
     if (favicon) {
       favicon.href = iconPath;
     }
     if (appleIcon) {
-      appleIcon.href = iconPath;
+      appleIcon.href = settings.themeMode === "light" ? "/engez_brand_emblem.png?v=6" : "/apple-touch-icon.png?v=6";
     }
   }, [settings]);
 

@@ -139,7 +139,7 @@ export default function AuthModal(props: AuthModalProps) {
 
             {/* Brand */}
             <div className="flex flex-col items-center text-center">
-              <EngezBrandLogo withContainer={false} size={64} className="size-16" />
+              <EngezBrandLogo withContainer={false} size={72} className="size-[72px] [--logo-bg:var(--card)]" />
               <h2 id="auth-title" className="mt-4 font-serif text-[28px] font-normal leading-tight tracking-[-0.01em] text-ink">
                 Engez Nafsak
               </h2>

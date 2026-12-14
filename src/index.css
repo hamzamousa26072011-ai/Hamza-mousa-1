@@ -111,6 +111,12 @@ html.theme-dark {
   color-scheme: dark;
   --canvas: #020a10;
   --card: #0a1722;
+  /* Logo: cream pages, brown covers, sky-blue orbit */
+  --logo-page: #efe5d5;
+  --logo-page-edge: #efe5d5;
+  --logo-cover: #7a5238;
+  --logo-orbit: #8cc8f5;
+  --logo-word: #8cc8f5;
   --well: #10212f;
   --raised: #172e40;
   --line: rgb(239 247 250 / 0.11);
@@ -166,6 +172,12 @@ html.theme-light {
   color-scheme: light;
   --canvas: #f0e7d6;
   --card: #fbf6ee;
+  /* Logo: white pages with a brown edge so they stand off the cream, deeper blue orbit */
+  --logo-page: #fffaf1;
+  --logo-page-edge: #6b4430;
+  --logo-cover: #6b4430;
+  --logo-orbit: #2f7fc4;
+  --logo-word: #1f5f9e;
   --well: #eadfcd;
   --raised: #e0d2bc;
   --line: rgb(59 36 24 / 0.14);

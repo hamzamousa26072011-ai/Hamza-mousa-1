@@ -1,7 +1,7 @@
 import React from "react";
 import { motion } from "motion/react";
 import { ArrowRight, CalendarClock, ListChecks, GraduationCap, Timer, Users, CalendarCheck } from "lucide-react";
-import EngezBrandLogo from "./EngezBrandLogo";
+import EngezBrandLogo, { EngezWordmark } from "./EngezBrandLogo";
 import { EASE } from "../lib/motion";
 
 interface LandingProps {
@@ -44,7 +44,7 @@ export default function Landing({ onGuest, onSignIn, onPrivacy }: LandingProps) 
               <EngezBrandLogo withContainer={false} className="size-full" />
             </span>
             <span className="leading-tight">
-              <span className="block text-[15px] font-semibold">Engez Nafsak</span>
+              <EngezWordmark className="block text-[15px] font-semibold" />
               <span lang="ar" dir="rtl" className="block text-[13px] text-accent-text">إنجز نفسك</span>
             </span>
           </div>

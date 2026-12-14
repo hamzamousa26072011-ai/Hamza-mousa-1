@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, Flame, HelpCircle, Loader2, LogIn, LogOut, Moon, Search, ShieldCheck, Sun } from "lucide-react";
-import { EngezBrandLogo } from "./EngezBrandLogo";
+import { EngezBrandLogo, EngezWordmark } from "./EngezBrandLogo";
 import { MOD_KEY, PRIMARY_TABS, SECONDARY_TABS, isSecondaryTab } from "../lib/nav";
 import { popoverVariants } from "../lib/motion";
 import { isCloudAccount } from "../lib/account";
@@ -121,9 +121,9 @@ export default function TopNav({
           className="-ml-1 flex h-10 shrink-0 items-center gap-2.5 rounded-lg pl-1 pr-2"
           aria-label="Engez Nafsak, go to overview"
         >
-          <EngezBrandLogo withContainer={false} size={32} className="size-8" />
+          <EngezBrandLogo withContainer={false} size={36} className="size-9" />
           <span className="hidden flex-col items-start leading-none sm:flex">
-            <span className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Engez Nafsak</span>
+            <EngezWordmark className="text-[15px] font-semibold tracking-[-0.01em]" />
             <span className="mt-1 font-arabic text-xs text-accent-text">إنجز نفسك</span>
           </span>
         </button>

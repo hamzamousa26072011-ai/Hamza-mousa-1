@@ -8,13 +8,13 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="format-detection" content="telephone=no" />
-    <link rel="icon" type="image/svg+xml" href="/engez_brand_emblem_dark.svg?v=5" />
-    <link rel="apple-touch-icon" href="/engez_brand_emblem_dark.svg?v=5" />
+    <link rel="icon" type="image/svg+xml" href="/engez_brand_emblem_dark.svg?v=6" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=6" />
     <title>Engez Nafsak | Study planner and AI tutor</title>
     <meta name="description" content="Plan your study days, count down to exams, build habits, focus with a timer, and get past papers marked step by step by an AI tutor." />
     <meta property="og:title" content="Engez Nafsak" />
     <meta property="og:description" content="Plan your study days, count down to exams, build habits, focus with a timer, and get past papers marked step by step by an AI tutor." />
-    <meta property="og:image" content="https://engeznafsak.com/engez_brand_emblem.png" />
+    <meta property="og:image" content="https://engeznafsak.com/og-image.png" />
     <meta property="og:url" content="https://engeznafsak.com" />
     <script>
       // Set the theme before first paint so the page never flashes the wrong one.
@@ -33,12 +33,12 @@
           root.classList.add("theme-" + mode);
           root.setAttribute("data-theme", "engez-" + mode);
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute("content", mode === "light" ? "#f5f1e8" : "#12110f");
-          var href = (mode === "light" ? "/engez_brand_emblem.svg" : "/engez_brand_emblem_dark.svg") + "?v=5";
+          if (meta) meta.setAttribute("content", mode === "light" ? "#f0e7d6" : "#020a10");
+          var href = (mode === "light" ? "/engez_brand_emblem.svg" : "/engez_brand_emblem_dark.svg") + "?v=6";
           var icon = document.querySelector("link[rel~='icon']");
           var apple = document.querySelector("link[rel='apple-touch-icon']");
           if (icon) icon.setAttribute("href", href);
-          if (apple) apple.setAttribute("href", href);
+          if (apple) apple.setAttribute("href", (mode === "light" ? "/engez_brand_emblem.png" : "/apple-touch-icon.png") + "?v=6");
         } catch (e) {}
       })();
     </script>

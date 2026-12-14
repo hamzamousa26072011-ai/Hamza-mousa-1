@@ -314,7 +314,16 @@ export default function DailyPlannerTab({
             });
 
             if (!response.ok) {
-              throw new Error(`Server returned HTTP ${response.status}`);
+              // 503 means the server has no speech key configured; say so plainly instead of
+              // calling it a temporary problem the student could fix by retrying.
+              const info = await response.json().catch(() => ({} as any));
+              setErrorNotice(
+                response.status === 503
+                  ? "Voice typing isn't switched on for this site yet. Type your tasks in the box for now."
+                  : info?.error || "The voice service didn't answer. Try again, or type your tasks."
+              );
+              setIsMicPermissionDenied(false);
+              return;
             }
 
             const data = await response.json();
