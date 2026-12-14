@@ -1,3 +1,5 @@
+import { NVIDIA_TEXT_MODELS, resolveNvidiaApiKey } from "./_lib/nvidia";
+
 export default function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -7,16 +9,18 @@ export default function handler(req: any, res: any) {
     return res.status(204).end();
   }
 
+  const hasNvidiaKey = Boolean(resolveNvidiaApiKey());
   const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY);
 
   return res.status(200).json({
     status: "healthy",
-    service: "Engez Gemini Academic Engine",
+    service: "Engez Academic Engine",
     dns: "engeznafsak.com",
+    hasNvidiaKey,
     hasGeminiKey,
-    hasDeepSeekKey: true,
-    engine: "Google Gemini 3.8 Flash",
-    model: "gemini-3.8-flash",
-    timestamp: new Date().toISOString()
+    hasDeepSeekKey: hasNvidiaKey || Boolean(process.env.DEEPSEEK_API_KEY),
+    engine: hasNvidiaKey ? `NVIDIA NIM (${NVIDIA_TEXT_MODELS[0]})` : "Engez Academic Engine",
+    model: NVIDIA_TEXT_MODELS[0],
+    timestamp: new Date().toISOString(),
   });
 }

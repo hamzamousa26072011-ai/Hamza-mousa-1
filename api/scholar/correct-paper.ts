@@ -1,3 +1,5 @@
+import { askNvidia, extractJsonFromText, resolveNvidiaApiKey } from "../_lib/nvidia";
+
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -13,6 +15,7 @@ export default async function handler(req: any, res: any) {
       subject = "Mathematics",
       examBoard = "Cambridge IGCSE",
       paperNumber = "Paper 2",
+      markSchemeText = "",
       questions = []
     } = body;
 
@@ -24,6 +27,46 @@ export default async function handler(req: any, res: any) {
         maxMarks: 2
       }
     ];
+
+    const nvidiaKey = resolveNvidiaApiKey();
+    if (nvidiaKey && Array.isArray(questions) && questions.length > 0) {
+      const nv = await askNvidia({
+        key: nvidiaKey,
+        json: true,
+        maxTokens: 3500,
+        temperature: 0.1,
+        timeoutMs: 28000,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are a strict exam marker following Exam Annotation Skill v6. The mark scheme is law: credit only points satisfied by the student answer, never exceed max marks, never invent marks. Return JSON only.",
+          },
+          {
+            role: "user",
+            content: `Subject: ${subject} (${examBoard} ${paperNumber})\nMark Scheme:\n${String(markSchemeText || "").slice(0, 6000)}\nQuestions:\n${JSON.stringify(questions.slice(0, 30))}\n\nReturn JSON: {"totalScore":number,"maximumScore":number,"summary":string,"questions":[{"questionNumber":string,"maximumMarks":number,"awardedMarks":number,"studentAnswer":string,"status":"correct"|"partially_correct"|"incorrect","issue":string,"modelAnswer":string,"tip":string}]}`,
+          },
+        ],
+      });
+      const parsed = nv?.text ? extractJsonFromText(nv.text) : null;
+      if (parsed && Array.isArray(parsed.questions) && parsed.questions.length > 0) {
+        const totalScore = parsed.questions.reduce((s: number, q: any) => s + Math.max(0, Math.min(Number(q.maximumMarks) || 0, Number(q.awardedMarks) || 0)), 0);
+        const maximumScore = parsed.questions.reduce((s: number, q: any) => s + Math.max(0, Number(q.maximumMarks) || 0), 0);
+        return res.status(200).json({
+          id: `report-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          subject,
+          examBoard,
+          paperNumber,
+          totalScore,
+          maximumScore,
+          summary: parsed.summary || `Total: ${totalScore}/${maximumScore}`,
+          questions: parsed.questions,
+          engine: "nvidia",
+          model: nv?.model,
+        });
+      }
+    }
 
     let totalAwarded = 0;
     let totalMax = 0;

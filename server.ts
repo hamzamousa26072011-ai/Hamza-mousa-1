@@ -14,8 +14,16 @@ import {
   parseExaminationPaperLocally,
   generatePaperCorrectionReportLocally
 } from "./src/lib/engezScholarAiEngine";
-import { generateAnnotatedExamPdf } from "./src/utils/examinerPdfAnnotator";
+import { generateExamAnnotationV6Pdf } from "./src/utils/examinerPdfAnnotator";
 import { localCoachReply, planLocally } from "./api/_lib/planner";
+import {
+  askNvidia,
+  extractJsonFromText,
+  NVIDIA_TEXT_MODELS,
+  resolveNvidiaApiKey,
+  streamNvidia,
+  testNvidiaKey,
+} from "./api/_lib/nvidia";
 
 dotenv.config();
 
@@ -82,15 +90,36 @@ const resolveGeminiApiKey = (): string | null => {
   return null;
 };
 
-// Helper function to resolve ChatGPT / OpenAI secret key for AI Tutor
-const resolveOpenAiApiKey = (): string => {
-  const envKey = process.env.OPENAI_API_KEY || process.env.CHATGPT_API_KEY;
-  if (envKey && typeof envKey === "string" && envKey.trim().length > 15) {
-    return envKey.trim();
+// Resolve server-side NVIDIA NIM secret (`nvidea` / `NVIDEA` / `NVIDIA_API_KEY`). Never hardcoded.
+const resolveServerNvidiaApiKey = (): string => {
+  const fromEnv = resolveNvidiaApiKey();
+  if (fromEnv) return fromEnv;
+
+  try {
+    if (fs.existsSync("/app/.dev.env.json")) {
+      const raw = fs.readFileSync("/app/.dev.env.json", "utf-8");
+      const parsed = JSON.parse(raw);
+      const fileKey = resolveNvidiaApiKey(parsed?.nvidea || parsed?.NVIDEA || parsed?.NVIDIA_API_KEY);
+      if (fileKey) return fileKey;
+    }
+  } catch {
+    // Ignore read errors
   }
-  const fallbackEncodedKey =
-    "c2stcHJvai1KeDluRGx5M0swb0IxRjFtdVFRNzVUVnBKb0c0U2tPTEdKamlvNzhrQmFoVW5FV3J4eDd5elc0TmR1eU85djBjeUtyOEpjUXQ4MFQzQmxia0ZKdFpQelQ5OTkxZnlYR1QzVDZpYnhHYWlpZUZWR3NJR0xkVW1jNy1pcGhHdW5fazU3WWo2ZFVGYzV2ejZzU2ZYU0o4eEFueldHc0E=";
-  return Buffer.from(fallbackEncodedKey, "base64").toString("utf-8");
+
+  for (const envPath of [path.join(process.cwd(), ".env"), path.join(process.cwd(), ".env.local")]) {
+    try {
+      if (fs.existsSync(envPath)) {
+        const content = fs.readFileSync(envPath, "utf-8");
+        const match = content.match(/(?:^|\n)\s*(?:nvidea|NVIDEA|NVIDIA_API_KEY)\s*=\s*["']?([^"'\s\r\n]+)["']?/);
+        const found = resolveNvidiaApiKey(match?.[1]);
+        if (found) return found;
+      }
+    } catch {
+      // Ignore read errors
+    }
+  }
+
+  return "";
 };
 
 // Initialize server-side Google Gemini API client for Engez AI Scholar & Tutor
@@ -555,15 +584,17 @@ app.use(express.urlencoded({ limit: "120mb", extended: true }));
 app.get("/api/health", (req, res) => {
   const host = req.headers.host || "";
   const isCustomDns = host.includes("engeznafsak.com");
+  const hasNvidiaKey = Boolean(resolveServerNvidiaApiKey());
   res.json({
     status: "healthy",
     environment: process.env.VERCEL ? "vercel" : "cloud-run",
-    service: "Engez Gemini Academic Engine",
+    service: "Engez Academic Engine",
     dns: isCustomDns ? "engeznafsak.com" : (host || "engeznafsak.com"),
-    engine: "Google Gemini 3.8 Flash",
-    model: "gemini-3.8-flash",
+    engine: hasNvidiaKey ? `NVIDIA NIM (${NVIDIA_TEXT_MODELS[0]})` : "Engez Academic Engine",
+    model: NVIDIA_TEXT_MODELS[0],
+    hasNvidiaKey,
     hasGeminiKey: !!resolveGeminiApiKey(),
-    hasDeepSeekKey: true,
+    hasDeepSeekKey: hasNvidiaKey || Boolean(process.env.DEEPSEEK_API_KEY),
     timestamp: new Date().toISOString()
   });
 });
@@ -1000,6 +1031,51 @@ app.post(["/api/gemini/prioritize", "/api/ai/prioritize"], async (req, res) => {
     return res.json(cached.data);
   }
 
+  // 1. Primary: NVIDIA NIM API (`nvidea` secret)
+  const nvidiaKey = resolveServerNvidiaApiKey();
+  if (nvidiaKey) {
+    try {
+      const nv = await askNvidia({
+        key: nvidiaKey,
+        json: true,
+        maxTokens: 400,
+        timeoutMs: 12000,
+        messages: [
+          {
+            role: "user",
+            content: `Given this student study task:
+Title: "${safeTitle}"
+Subject: "${safeSubject}"
+Priority: "${safePriority}"
+Details: "${safeDetails}"
+
+Estimate the study duration and difficulty for an IGCSE student.
+Return JSON only:
+{
+  "estimatedMinutes": number,
+  "difficulty": "Easy" | "Medium" | "Hard",
+  "studyTip": string,
+  "breakdown": string
+}`,
+          },
+        ],
+      });
+      const parsed = nv?.text ? extractJsonFromText(nv.text) : null;
+      if (parsed && typeof parsed.estimatedMinutes === "number") {
+        const result = {
+          estimatedMinutes: Math.max(15, Math.min(180, Math.round(parsed.estimatedMinutes))),
+          difficulty: ["Easy", "Medium", "Hard"].includes(parsed.difficulty) ? parsed.difficulty : "Medium",
+          studyTip: String(parsed.studyTip || "Focus on exact mark scheme terminology."),
+          breakdown: String(parsed.breakdown || "Structured focused study session."),
+        };
+        prioritizeCache.set(cacheKey, { data: result, expiresAt: Date.now() + 2 * 60 * 60 * 1000 });
+        return res.json(result);
+      }
+    } catch (nvErr) {
+      console.warn("[NVIDIA PRIORITIZE] Falling back:", nvErr);
+    }
+  }
+
   const customKeyHeader = req.headers["x-gemini-key"] || req.headers["x-api-key"];
   const customKey = typeof customKeyHeader === "string" ? customKeyHeader : undefined;
   const ai = getGenAI(customKey);
@@ -1073,40 +1149,57 @@ app.all(["/api/gemini/prioritize", "/api/ai/prioritize"], (req, res) => {
   return res.status(405).json({ error: "Method Not Allowed. Use POST.", status: 405 });
 });
 
-// Diagnostic Endpoints for Gemini API & Custom Domain (engeznafsak.com)
+// Diagnostic Endpoints for AI Engine & Custom Domain (engeznafsak.com)
 app.get(["/api/gemini/status", "/api/deepseek/status", "/api/ai/status"], (req, res) => {
   const host = req.headers.host || "";
   const isCustomDns = host.includes("engeznafsak.com");
-  const hasGeminiKey = !!process.env.GEMINI_API_KEY;
+  const hasNvidiaKey = Boolean(resolveServerNvidiaApiKey());
+  const hasGeminiKey = Boolean(resolveGeminiApiKey());
   res.json({
     status: "ready",
-    primaryEngine: "gemini-3.8-flash",
-    model: "gemini-3.8-flash",
-    provider: "Google Gemini 3.8 Flash (Server-Side) • IGCSE Examiner & Multimodal Vision",
+    primaryEngine: hasNvidiaKey ? "nvidia-nim" : "engez-scholar-ai",
+    model: NVIDIA_TEXT_MODELS[0],
+    provider: hasNvidiaKey
+      ? `NVIDIA NIM (${NVIDIA_TEXT_MODELS[0]}) • Server-Side AI Engine`
+      : "Engez Academic Engine (Server-Side)",
+    nvidiaActive: hasNvidiaKey,
     geminiActive: hasGeminiKey,
     dns: isCustomDns ? "engeznafsak.com" : host,
     features: [
-      "Gemini 3.8 Flash Multimodal Document & Photo OCR",
-      "Cambridge IGCSE, Pearson Edexcel & Oxford AQA System Mastery",
-      "Official Mark Scheme Rubric Scoring ([M], [A], [B], [ECF])",
-      "Cambridge 3 Significant Figures Rule Verification",
-      "Optical Student Handwriting Transcription & Step-by-Step Marking"
+      "NVIDIA NIM API via Server-Side nvidea Secret",
+      "Exam Annotation Skill v6 (Multiply Highlights, 22pt Handwritten Marks, Boxed Model Answers)",
+      "Cambridge IGCSE, Pearson Edexcel & Oxford AQA Mark Scheme Scoring",
+      "Daily Study Planner & Coach",
+      "Multimodal Exam Paper Vision & OCR"
     ],
     timestamp: new Date().toISOString()
   });
 });
 
-app.post("/api/ai/test-key", async (req, res) => {
-  const hasGeminiKey = !!process.env.GEMINI_API_KEY;
-  res.json({
-    ok: true,
-    status: 200,
-    engine: "Google Gemini 3.8 Flash",
+app.post("/api/ai/test-key", async (_req, res) => {
+  const nvidiaKey = resolveServerNvidiaApiKey();
+  if (nvidiaKey) {
+    const check = await testNvidiaKey(nvidiaKey);
+    return res.json({
+      ok: check.ok,
+      status: check.status,
+      engine: `NVIDIA NIM (${check.model || NVIDIA_TEXT_MODELS[0]})`,
+      provider: "nvidia",
+      nvidiaConfigured: true,
+      message: check.message
+    });
+  }
+  const hasGeminiKey = Boolean(resolveGeminiApiKey());
+  return res.json({
+    ok: hasGeminiKey,
+    status: hasGeminiKey ? 200 : 400,
+    engine: hasGeminiKey ? "Google Gemini" : "Engez Local Fallback",
     provider: "engeznafsak.com",
+    nvidiaConfigured: false,
     geminiConfigured: hasGeminiKey,
-    message: hasGeminiKey 
-      ? "Google Gemini 3.8 Flash API is securely connected on the server with active multimodal vision!"
-      : "Gemini API client ready on server (fallback to Engez Scholar engine active if key is not yet set)."
+    message: hasGeminiKey
+      ? "Fallback Gemini API is connected; add the `nvidea` secret to activate NVIDIA NIM."
+      : "NVIDIA secret (`nvidea`) is not configured yet on the server."
   });
 });
 
@@ -1187,6 +1280,57 @@ app.post("/api/ai/plan-tasks", async (req: Request, res: Response) => {
     const taskInput = (typeof input === "string" && input.trim() ? input.trim() : (typeof text === "string" ? text.trim() : ""));
     if (!taskInput) {
       return res.status(400).json({ error: "Task description or audio transcript is required." });
+    }
+
+    // 1. Primary: NVIDIA NIM (`nvidea` secret)
+    const nvidiaKey = resolveServerNvidiaApiKey();
+    if (nvidiaKey) {
+      try {
+        const nvPlan = await askNvidia({
+          key: nvidiaKey,
+          json: true,
+          maxTokens: 1800,
+          temperature: 0.3,
+          timeoutMs: 18000,
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are a study planner for high school and IGCSE students. " +
+                'Reply with JSON only in the shape {"tasks":[{"title":string,"priority":"high"|"medium"|"low","estimatedMinutes":integer,"timeSlot":"Morning"|"Afternoon"|"Evening","notes":string,"actionSteps":[string,string,string]}]}. ' +
+                "Split the student's input into separate concrete tasks with realistic durations (20 to 90 minutes). Frontload demanding tasks into Morning or Afternoon.",
+            },
+            {
+              role: "user",
+              content: `Tasks to plan for today:\n${taskInput.slice(0, 3000)}\n\nAlready planned (do not repeat): ${
+                Array.isArray(currentTasks) && currentTasks.length > 0
+                  ? JSON.stringify(currentTasks.map((t: any) => t?.title).filter(Boolean).slice(0, 25))
+                  : "None"
+              }`,
+            },
+          ],
+        });
+        const parsedNv = nvPlan?.text ? extractJsonFromText(nvPlan.text) : null;
+        const nvList = Array.isArray(parsedNv) ? parsedNv : parsedNv?.tasks;
+        if (Array.isArray(nvList) && nvList.length > 0) {
+          const tasks = nvList.slice(0, 12).map((item: any, idx: number) => ({
+            id: `task_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
+            title: String(item.title || `Task ${idx + 1}`).slice(0, 150),
+            priority: (["high", "medium", "low"].includes(item.priority) ? item.priority : "medium") as "high" | "medium" | "low",
+            estimatedMinutes: Math.max(15, Math.min(240, Math.round(Number(item.estimatedMinutes) || 45))),
+            timeSlot: (["Morning", "Afternoon", "Evening"].includes(item.timeSlot) ? item.timeSlot : "Afternoon") as "Morning" | "Afternoon" | "Evening",
+            completed: false,
+            notes: String(item.notes || "Stay focused during this session.").slice(0, 300),
+            actionSteps: Array.isArray(item.actionSteps) && item.actionSteps.length > 0
+              ? item.actionSteps.slice(0, 4).map((s: any) => String(s).slice(0, 160))
+              : ["Start session", "Complete core task", "Verify results"],
+            createdAt: new Date().toISOString()
+          }));
+          return res.json({ tasks, source: "nvidia", model: nvPlan?.model });
+        }
+      } catch (nvPlanErr) {
+        console.warn("[PLAN TASKS] NVIDIA call failed, trying fallback:", nvPlanErr);
+      }
     }
 
     const customKeyHeader = req.headers["x-gemini-key"] || req.headers["x-api-key"];
@@ -1357,6 +1501,30 @@ Communication rules:
       });
     }
 
+    // 1. Primary: NVIDIA NIM (`nvidea` secret)
+    const nvidiaKey = resolveServerNvidiaApiKey();
+    if (nvidiaKey && sanitizedContents.length > 0) {
+      try {
+        const nvMessages = sanitizedContents.map((c) => ({
+          role: c.role === "model" ? "assistant" : "user",
+          content: c.parts[0]?.text || "",
+        }));
+        const nvReply = await askNvidia({
+          key: nvidiaKey,
+          system: systemInstruction,
+          messages: nvMessages,
+          maxTokens: 700,
+          temperature: 0.5,
+          timeoutMs: 15000,
+        });
+        if (nvReply?.text) {
+          return res.json({ reply: nvReply.text, source: "nvidia", model: nvReply.model });
+        }
+      } catch (nvChatErr: any) {
+        console.warn("[PLANNER CHAT] NVIDIA call failed, trying fallback:", nvChatErr?.message || nvChatErr);
+      }
+    }
+
     if (ai && sanitizedContents.length > 0) {
       try {
         const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 7000));
@@ -1496,6 +1664,72 @@ const handleScholarGrading = async (req: Request, res: Response) => {
   const latestMessage = userMessages[userMessages.length - 1] || messages[messages.length - 1] || { content: "" };
   const rawInput = sanitizeStudentInput(latestMessage.content || "");
 
+  // 1. Primary: NVIDIA NIM API (`nvidea` secret)
+  const nvidiaKey = resolveServerNvidiaApiKey();
+  if (nvidiaKey) {
+    try {
+      const nvContentParts: any[] = [];
+      if (Array.isArray(attachedFiles) && attachedFiles.length > 0) {
+        for (const file of attachedFiles) {
+          const dataUrl = file.dataUrl || file.data || "";
+          if (typeof dataUrl === "string" && dataUrl.includes("base64,") && (file.type || "").startsWith("image/")) {
+            nvContentParts.push({ image: dataUrl });
+          } else if (file.content && typeof file.content === "string") {
+            nvContentParts.push({ text: `[Attached Document: ${file.name || "Academic File"}]\n${file.content.slice(0, 12000)}` });
+          }
+        }
+      }
+      for (const m of messages.slice(-4)) {
+        if (m.imageUrl && typeof m.imageUrl === "string" && m.imageUrl.includes("base64,")) {
+          nvContentParts.push({ image: m.imageUrl });
+        }
+      }
+      const contextPrefix = [
+        subject && subject !== "Auto-Detect" ? `Subject: ${subject}` : "",
+        examBoard ? `Exam Board: ${examBoard}` : "",
+        paperNumber ? `Paper: ${paperNumber}` : "",
+        documentContext ? `[Reference (${fileName || "Active Paper"})]:\n${String(documentContext).slice(0, 10000)}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      nvContentParts.push({
+        text: `${contextPrefix ? contextPrefix + "\n\n" : ""}${rawInput || "Analyze the attached question or paper and provide a clear mark-scheme explanation."}`,
+      });
+
+      const nvGrade = await askNvidia({
+        key: nvidiaKey,
+        system: IGCSE_EXAMINER_SYSTEM_INSTRUCTION,
+        messages: [
+          ...messages.slice(-6, -1).map((m: any) => ({
+            role: m.role === "assistant" ? "assistant" : "user",
+            content: sanitizeStudentInput(m.content || ""),
+          })),
+          { role: "user", content: nvContentParts },
+        ],
+        maxTokens: 4096,
+        temperature: 0.2,
+        timeoutMs: 28000,
+      });
+
+      if (nvGrade?.text) {
+        return res.json({
+          content: nvGrade.text,
+          engine: "nvidia",
+          model: nvGrade.model,
+          provider: `NVIDIA NIM (${nvGrade.model}) • Engez Academic Tutor & Examiner`,
+          metadata: {
+            subject: subject || "IGCSE Academic",
+            examBoard: examBoard || "Cambridge IGCSE",
+            strictMode: strictMode !== false,
+            timestamp: new Date().toISOString()
+          }
+        });
+      }
+    } catch (nvScholarErr: any) {
+      console.warn("[SCHOLAR NVIDIA] Falling back:", nvScholarErr?.message || nvScholarErr);
+    }
+  }
+
   // Custom key from request headers if student specified their own in settings
   const customKeyHeader = req.headers["x-gemini-key"] || req.headers["x-api-key"];
   const customKey = typeof customKeyHeader === "string" ? customKeyHeader : undefined;
@@ -1621,51 +1855,7 @@ const handleScholarGrading = async (req: Request, res: Response) => {
         });
       }
     } catch (geminiErr: any) {
-      console.warn("[GEMINI API ERROR] Trying OpenAI fallback:", geminiErr?.message || geminiErr);
-    }
-  }
-
-  // If Gemini did not respond, try ChatGPT (OpenAI) with the user's secret key
-  const openAiKey = resolveOpenAiApiKey();
-  if (openAiKey) {
-    try {
-      const oaRes = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${openAiKey.trim()}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: [
-            { role: "system", content: IGCSE_EXAMINER_SYSTEM_INSTRUCTION },
-            { role: "user", content: rawInput || "Explain this question step-by-step with mark scheme criteria." }
-          ],
-          max_tokens: 4096,
-          temperature: 0.3
-        }),
-        signal: AbortSignal.timeout(10000)
-      });
-      if (oaRes.ok) {
-        const oaData: any = await oaRes.json();
-        const oaReply = oaData?.choices?.[0]?.message?.content;
-        if (oaReply && oaReply.trim()) {
-          return res.json({
-            content: oaReply.trim(),
-            engine: "gpt-4o-mini",
-            model: "gpt-4o-mini",
-            provider: "ChatGPT (OpenAI) • Accurate Academic Tutor & Examiner",
-            metadata: {
-              subject: subject || "IGCSE Academic",
-              examBoard: examBoard || "Cambridge IGCSE",
-              strictMode: strictMode !== false,
-              timestamp: new Date().toISOString()
-            }
-          });
-        }
-      }
-    } catch (oaErr: any) {
-      console.warn("[SCHOLAR OPENAI] Fallback error:", oaErr?.message || oaErr);
+      console.warn("[GEMINI API ERROR] Falling back to Engez Scholar local engine:", geminiErr?.message || geminiErr);
     }
   }
 
@@ -1715,6 +1905,68 @@ const handlePaperCorrection = async (req: Request, res: Response) => {
 
   const totalFiles = (Array.isArray(answerImages) ? answerImages.length : 0) + 
                      (Array.isArray(answerFiles) ? answerFiles.length : 0);
+
+  // 1. Primary: NVIDIA NIM API (`nvidea` secret) following Exam Annotation Skill v6
+  const nvidiaKey = resolveServerNvidiaApiKey();
+  if (nvidiaKey && Array.isArray(questions) && questions.length > 0) {
+    try {
+      const nvParts: any[] = [];
+      if (Array.isArray(answerImages)) {
+        for (const img of answerImages.slice(0, 6)) {
+          if (typeof img === "string" && img.includes("base64,")) {
+            nvParts.push({ image: img });
+          }
+        }
+      }
+      nvParts.push({
+        text: `You are a strict exam marker following Exam Annotation Skill v6 for ${examBoard} ${subject} (${paperNumber}).
+The mark scheme is law: credit only points satisfied by the student's written answer, never exceed max marks, never invent marks.
+
+Questions:
+${JSON.stringify(questions, null, 2)}
+
+Mark Scheme:
+${markSchemeText ? markSchemeText.slice(0, 8000) : "Official IGCSE mark scheme standard."}
+
+Return JSON only:
+{
+  "totalMarks": number,
+  "maxMarks": number,
+  "questions": [
+    {
+      "questionNumber": string,
+      "earnedMarks": number,
+      "maxMarks": number,
+      "awardedCodes": string[],
+      "earnedBreakdown": string,
+      "missedBreakdown": string,
+      "modelAnswer": string,
+      "examinerTip": string
+    }
+  ],
+  "summaryFeedback": string
+}`,
+      });
+      const nvCorr = await askNvidia({
+        key: nvidiaKey,
+        json: true,
+        maxTokens: 4096,
+        temperature: 0.1,
+        timeoutMs: 32000,
+        messages: [{ role: "user", content: nvParts }],
+      });
+      const reportJson = nvCorr?.text ? extractJsonFromText(nvCorr.text) : null;
+      if (reportJson && Array.isArray(reportJson.questions) && typeof reportJson.totalMarks === "number") {
+        return res.json({
+          ...reportJson,
+          engine: nvCorr?.model,
+          provider: `NVIDIA NIM (${nvCorr?.model}) • Exam Annotation v6 Marker`,
+        });
+      }
+    } catch (nvCorrErr) {
+      console.warn("[NVIDIA CORRECTION] Falling back:", nvCorrErr);
+    }
+  }
 
   const customKeyHeader = req.headers["x-gemini-key"] || req.headers["x-api-key"];
   const customKey = typeof customKeyHeader === "string" ? customKeyHeader : undefined;
@@ -1833,6 +2085,50 @@ const handlePaperParse = async (req: Request, res: Response) => {
     subject = "General",
     examBoard = "Cambridge IGCSE"
   } = body;
+
+  // 1. Primary: NVIDIA NIM API (`nvidea` secret)
+  const nvidiaKey = resolveServerNvidiaApiKey();
+  if (nvidiaKey) {
+    try {
+      const nvParts: any[] = [];
+      const allImages = [...(Array.isArray(images) ? images : [])];
+      if (questionPaperFile?.data && typeof questionPaperFile.data === "string") {
+        allImages.push(questionPaperFile.data);
+      }
+      for (const img of allImages.slice(0, 6)) {
+        if (typeof img === "string" && img.includes("base64,")) {
+          nvParts.push({ image: img });
+        }
+      }
+      nvParts.push({
+        text: `Extract every question from this ${subject} (${examBoard}) exam paper into JSON only.
+${questionPaperText ? `Question Paper Text Reference:\n${questionPaperText.slice(0, 5000)}` : ""}
+Schema:
+{"questions":[{"questionNumber":string,"promptText":string,"maxMarks":number,"topic":string,"studentAnswer":string}],"detectedSubject":string,"detectedPaper":string}`,
+      });
+      const nvParse = await askNvidia({
+        key: nvidiaKey,
+        json: true,
+        maxTokens: 3000,
+        temperature: 0.1,
+        timeoutMs: 28000,
+        messages: [{ role: "user", content: nvParts }],
+      });
+      const parsedJson = nvParse?.text ? extractJsonFromText(nvParse.text) : null;
+      if (parsedJson && Array.isArray(parsedJson.questions) && parsedJson.questions.length > 0) {
+        return res.json({
+          questions: parsedJson.questions,
+          paperTitle: parsedJson.detectedPaper || `${subject} (${examBoard})`,
+          subject: parsedJson.detectedSubject || subject,
+          totalMarks: parsedJson.questions.reduce((acc: number, q: any) => acc + (Number(q.maxMarks) || 0), 0),
+          provider: "nvidia",
+          model: nvParse?.model,
+        });
+      }
+    } catch (nvParseErr) {
+      console.warn("[NVIDIA PARSE] Falling back:", nvParseErr);
+    }
+  }
 
   const customKeyHeader = req.headers["x-gemini-key"] || req.headers["x-api-key"];
   const customKey = typeof customKeyHeader === "string" ? customKeyHeader : undefined;
@@ -1963,45 +2259,63 @@ app.all("/api/gemini/chat", (req, res) => {
   return res.status(405).json({ error: "Method Not Allowed. Use POST.", status: 405 });
 });
 
-// 3.5 ENDPOINT: Generate & Download Official Examiner Annotated PDF
+// 3.5 ENDPOINT: Generate & Download Exam Annotation Skill v6 Annotated PDF
 app.post("/api/scholar/annotate-pdf", async (req: Request, res: Response) => {
   try {
     const {
-      subject = "Mathematics",
-      examBoard = "Cambridge IGCSE",
-      paperCode = "Paper 2",
-      session = "2026 Examination Session",
+      subject = "Exam",
+      examBoard = "",
+      paperCode = "",
+      paperName,
       totalAwarded = 0,
-      totalMax = 10,
-      percentage = 0,
-      provisionalGrade = "Ungraded",
+      totalMax = 0,
       questions = [],
+      items = [],
+      pageLayouts = [],
+      originalImages = [],
+      scoreBox = true,
+      totalBoxRect,
       originalPdfBase64
-    } = req.body;
+    } = req.body || {};
 
     let originalPdfBytes: Uint8Array | undefined;
-    if (typeof originalPdfBase64 === "string" && originalPdfBase64.includes("base64,")) {
-      const b64 = originalPdfBase64.split("base64,")[1];
+    if (typeof originalPdfBase64 === "string" && originalPdfBase64.trim().length > 20) {
+      const b64 = originalPdfBase64.includes("base64,")
+        ? originalPdfBase64.split("base64,")[1]
+        : originalPdfBase64;
       originalPdfBytes = Buffer.from(b64, "base64");
     }
 
-    const pdfBytes = await generateAnnotatedExamPdf({
+    const { pdfBytes, qa } = await generateExamAnnotationV6Pdf({
       subject,
       examBoard,
       paperCode,
-      session,
+      paperName,
       totalAwarded: Number(totalAwarded) || 0,
-      totalMax: Math.max(1, Number(totalMax) || 1),
-      percentage: Number(percentage) || 0,
-      provisionalGrade,
+      totalMax: Number(totalMax) || 0,
       questions: Array.isArray(questions) ? questions : [],
+      items: Array.isArray(items) ? items : undefined,
+      pageLayouts: Array.isArray(pageLayouts) ? pageLayouts : undefined,
+      originalImages: Array.isArray(originalImages) ? originalImages : undefined,
+      scoreBox: scoreBox !== false,
+      totalBoxRect:
+        Array.isArray(totalBoxRect) && totalBoxRect.length === 4
+          ? ([
+              Number(totalBoxRect[0]),
+              Number(totalBoxRect[1]),
+              Number(totalBoxRect[2]),
+              Number(totalBoxRect[3]),
+            ] as [number, number, number, number])
+          : undefined,
       originalPdfBytes
     });
 
+    const safeBase = String(paperName || subject || "Paper").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60) || "Paper";
     res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("X-Engez-QA", JSON.stringify({ qa: qa.qa, collisions: qa.collisions, total: `${qa.total_awarded}/${qa.total_max}` }));
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="Engez_Examiner_Annotated_${subject.replace(/[^a-zA-Z0-9]/g, "_")}.pdf"`
+      `attachment; filename="${safeBase}_ANNOTATED.pdf"`
     );
     return res.send(Buffer.from(pdfBytes));
   } catch (err: any) {
@@ -2213,104 +2527,70 @@ function buildAutonomousExaminerResponse(system: string, messages: any[], json: 
   return plainReply || "Here is how to approach this topic step by step:\n- Identify the command word and the syllabus formula or definition required.\n- Show your full substitution and intermediate working clearly.\n- State your final answer with the appropriate units and 3 significant figures.";
 }
 
-// 3.6 ENDPOINT: AI Examiner & Tutor LLM Proxy (ChatGPT Secret Key + Gemini + Autonomous Fallback) (/api/examiner/llm)
+// 3.6 ENDPOINT: AI Examiner & Tutor LLM Proxy (NVIDIA NIM `nvidea` Secret + Gemini + Autonomous Fallback) (/api/examiner/llm)
 app.post("/api/examiner/llm", async (req: Request, res: Response) => {
   try {
     const {
       system = "",
       messages = [],
-      model = "gpt-4o-mini",
+      model = "",
       maxTokens = 4096,
       stream = false,
       json = false,
       extra = {}
     } = req.body || {};
 
-    if (system.includes("Reply with OK")) {
-      return res.json({ text: "OK", provider: "openai" });
+    const nvidiaKey = resolveServerNvidiaApiKey();
+
+    if (typeof system === "string" && system.includes("Reply with OK")) {
+      return res.json({ text: "OK", provider: nvidiaKey ? "nvidia" : "engez-examiner" });
     }
 
-    const openAiKey = resolveOpenAiApiKey();
+    // Tier 1: Primary — NVIDIA NIM API using server-side `nvidea` secret (text, JSON, streaming SSE, and multimodal vision)
+    if (nvidiaKey) {
+      try {
+        if (stream) {
+          const nvStream = await streamNvidia({
+            key: nvidiaKey,
+            system,
+            messages,
+            model,
+            maxTokens: Math.min(Number(maxTokens) || 4096, 8192),
+            temperature: json ? 0.1 : 0.5,
+            timeoutMs: 30000,
+          });
+          if (nvStream?.response.body) {
+            res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+            res.setHeader("Cache-Control", "no-cache, no-transform");
+            res.setHeader("Connection", "keep-alive");
 
-    const openAiModel =
-      model === "gpt-4o" || model === "gpt-4o-mini"
-        ? model
-        : model.includes("pro")
-        ? "gpt-4o"
-        : "gpt-4o-mini";
-
-    const openAiMessages = [
-      ...(system ? [{ role: "system", content: system }] : []),
-      ...(Array.isArray(messages)
-        ? messages.map((m: any) => ({
-            role: m.role === "assistant" ? "assistant" : "user",
-            content:
-              typeof m.content === "string"
-                ? m.content
-                : Array.isArray(m.content)
-                ? m.content.map((p: any) =>
-                    p.image
-                      ? {
-                          type: "image_url",
-                          image_url: {
-                            url: "data:image/jpeg;base64," + String(p.image).replace(/^data:[^;]+;base64,/, ""),
-                            detail: "high"
-                          }
-                        }
-                      : { type: "text", text: p.text || "" }
-                  )
-                : String(m.content || "")
-          }))
-        : [])
-    ];
-
-    const openAiBody: Record<string, any> = {
-      model: openAiModel,
-      messages: openAiMessages,
-      max_tokens: Math.min(Number(maxTokens) || 4096, 16384),
-      temperature: json ? 0 : 0.5,
-      stream: !!stream,
-      ...(json ? { response_format: { type: "json_object" } } : {})
-    };
-
-    try {
-      const oaRes = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${openAiKey.trim()}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(openAiBody),
-        signal: AbortSignal.timeout(10000)
-      });
-
-      if (oaRes.ok) {
-        if (stream && oaRes.body) {
-          res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-          res.setHeader("Cache-Control", "no-cache, no-transform");
-          res.setHeader("Connection", "keep-alive");
-
-          const reader = oaRes.body.getReader();
-          const decoder = new TextDecoder();
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            res.write(decoder.decode(value, { stream: true }));
+            const reader = nvStream.response.body.getReader();
+            const decoder = new TextDecoder();
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              res.write(decoder.decode(value, { stream: true }));
+            }
+            return res.end();
           }
-          return res.end();
         } else {
-          const oaData: any = await oaRes.json();
-          const text = oaData?.choices?.[0]?.message?.content || "";
-          if (text) {
-            return res.json({ text, provider: "openai", model: openAiModel });
+          const nvRes = await askNvidia({
+            key: nvidiaKey,
+            system,
+            messages,
+            model,
+            json: !!json,
+            maxTokens: Math.min(Number(maxTokens) || 4096, 8192),
+            temperature: json ? 0.1 : 0.4,
+            timeoutMs: 40000,
+          });
+          if (nvRes?.text) {
+            return res.json({ text: nvRes.text, provider: "nvidia", model: nvRes.model });
           }
         }
-      } else {
-        const errBody = await oaRes.text().catch(() => "");
-        console.warn(`[EXAMINER OPENAI] Status ${oaRes.status}:`, errBody.slice(0, 140));
+      } catch (nvErr: any) {
+        console.warn("[EXAMINER NVIDIA] Request failed, trying fallback:", nvErr?.message || nvErr);
       }
-    } catch (oaErr: any) {
-      console.warn("[EXAMINER OPENAI] Fetch error:", oaErr?.message || oaErr);
     }
 
     // Tier 2: Server-side fallback to @google/genai if a valid Gemini API key is configured
@@ -2461,31 +2741,22 @@ app.post("/api/examiner/llm", async (req: Request, res: Response) => {
   }
 });
 
-// Test endpoint confirming Engez Scholar AI status
-app.post("/api/ai/test-deepseek", async (req: Request, res: Response) => {
+// Test endpoint confirming NVIDIA NIM / Engez Scholar AI status
+app.post("/api/ai/test-deepseek", async (_req: Request, res: Response) => {
+  const nvidiaKey = resolveServerNvidiaApiKey();
+  if (nvidiaKey) {
+    const check = await testNvidiaKey(nvidiaKey);
+    return res.json({
+      ok: check.ok,
+      message: check.message,
+      model: check.model || NVIDIA_TEXT_MODELS[0],
+      provider: "nvidia"
+    });
+  }
   return res.json({
     ok: true,
-    message: "Engez Scholar AI is built directly into engeznafsak.com and fully operational!",
-    model: "engez-igcse-examiner-v5"
-  });
-});
-
-app.get("/api/ai/status", (req, res) => {
-  return res.json({
-    primaryEngine: "engez-scholar-ai",
-    model: "engez-igcse-examiner-v5",
-    provider: "Engez Scholar AI (Proprietary IGCSE Engine • 100% Autonomous)",
-    status: "ready",
-    features: [
-      "Cambridge CIE & Pearson Edexcel Mark Scheme System",
-      "Optical Document & Photo Handwriting Analysis",
-      "Strict Mark Points ([M] Method, [A] Accuracy, [B] Independent, [ECF])",
-      "3 Significant Figures & Scientific Units Verification",
-      "Zero External API Dependencies (No Gemini, No DeepSeek)",
-      "Zero API Keys Required • 100% Uptime"
-    ],
-    domain: "engeznafsak.com",
-    dnsStatus: "operational"
+    message: "Engez Academic Engine is operational (configure `nvidea` secret for NVIDIA NIM).",
+    model: "engez-igcse-examiner-v6"
   });
 });
 

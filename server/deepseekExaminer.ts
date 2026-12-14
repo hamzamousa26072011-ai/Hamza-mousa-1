@@ -113,6 +113,7 @@ function sanitizeText(str: string): string {
 }
 
 import { GoogleGenAI } from "@google/genai";
+import { askNvidia, resolveNvidiaApiKey } from "../api/_lib/nvidia";
 
 let geminiClientInstance: GoogleGenAI | null = null;
 function getGeminiClient(): GoogleGenAI | null {
@@ -464,36 +465,51 @@ export async function processScholarGrading(
 Current loaded examination document / mark scheme: "${paperTitle}".
 ${contextSnippet ? `=== ATTACHED MARK SCHEME / PAST PAPER REFERENCE ===\n${contextSnippet.slice(0, 15000)}\n=== END ATTACHED REFERENCE ===` : "No external document attached. Evaluate against official standard IGCSE mark scheme rubrics."}`;
 
-  // 1. Primary Engine: DeepSeek API
-  if (preferredEngine === "deepseek") {
-    if (apiKey) {
-      try {
-        const dsResult = await callDeepSeekApi(historyTurns, apiKey, enrichedSystemPrompt);
-        if (dsResult && dsResult.text) {
-          return {
-            content: dsResult.text,
-            engine: "deepseek",
-            model: dsResult.model,
-            provider: "DeepSeek AI (Active on engeznafsak.com)",
-            accountOwner: isOwner ? "Hamza Mousa" : undefined
-          };
-        }
-      } catch (e: any) {
-        console.warn("[DEEPSEEK ENGINE] DeepSeek API attempt failed:", e?.message || e);
+  // 0. Primary Engine: NVIDIA NIM API (`nvidea` secret)
+  const nvidiaKey = resolveNvidiaApiKey();
+  if (nvidiaKey) {
+    try {
+      const nvResult = await askNvidia({
+        key: nvidiaKey,
+        system: enrichedSystemPrompt,
+        messages: historyTurns,
+        maxTokens: 3500,
+        temperature: 0.2,
+        timeoutMs: 25000,
+      });
+      if (nvResult?.text) {
+        return {
+          content: nvResult.text,
+          engine: "nvidia",
+          model: nvResult.model,
+          provider: `NVIDIA NIM (${nvResult.model}) • Engez Examiner`,
+          accountOwner: isOwner ? "Hamza Mousa" : undefined,
+        };
       }
-    } else {
-      // DeepSeek is selected but no key configured yet
-      return {
-        content: `### 💡 DeepSeek Academic Engine Active\n\nTo begin chatting, asking questions, and getting your exam papers marked with **DeepSeek-V3 / DeepSeek-R1**, please configure your DeepSeek API key:\n\n1. Click **⚙️ AI Settings** in the top-right toolbar of this room.\n2. Paste your DeepSeek API key (starts with \`sk-\`).\n3. Click **Save Key**.\n\n*If you do not have a DeepSeek key yet, create one in seconds at [platform.deepseek.com](https://platform.deepseek.com).* Once saved, all questions, past paper evaluations, and mark schemes will run smoothly through \`engeznafsak.com\` without regional interruptions!`,
-        engine: "deepseek",
-        model: "deepseek-chat",
-        provider: "DeepSeek AI (Key Configuration Needed)",
-        accountOwner: isOwner ? "Hamza Mousa" : undefined
-      };
+    } catch (nvErr: any) {
+      console.warn("[NVIDIA EXAMINER] NVIDIA attempt failed:", nvErr?.message || nvErr);
     }
   }
 
-  // 2. Secondary Engine: Google Gemini API (gemini-3.8-flash)
+  // 1. Secondary Engine: DeepSeek API (if explicitly configured)
+  if (preferredEngine === "deepseek" && apiKey) {
+    try {
+      const dsResult = await callDeepSeekApi(historyTurns, apiKey, enrichedSystemPrompt);
+      if (dsResult && dsResult.text) {
+        return {
+          content: dsResult.text,
+          engine: "deepseek",
+          model: dsResult.model,
+          provider: "DeepSeek AI (Active on engeznafsak.com)",
+          accountOwner: isOwner ? "Hamza Mousa" : undefined
+        };
+      }
+    } catch (e: any) {
+      console.warn("[DEEPSEEK ENGINE] DeepSeek API attempt failed:", e?.message || e);
+    }
+  }
+
+  // 2. Tertiary Engine: Google Gemini API (gemini-3.8-flash)
   try {
     const geminiResult = await callGeminiApi(historyTurns, enrichedSystemPrompt);
     if (geminiResult && geminiResult.text) {

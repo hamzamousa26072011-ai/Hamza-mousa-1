@@ -1,3 +1,5 @@
+import { NVIDIA_TEXT_MODELS, resolveNvidiaApiKey, testNvidiaKey } from "../_lib/nvidia";
+
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -7,46 +9,22 @@ export default async function handler(req: any, res: any) {
     return res.status(204).end();
   }
 
-  const headerKey = req.headers["x-deepseek-key"] as string;
-  const key = headerKey || process.env.DEEPSEEK_API_KEY || "";
-
-  if (!key) {
+  const nvidiaKey = resolveNvidiaApiKey();
+  if (nvidiaKey) {
+    const check = await testNvidiaKey(nvidiaKey);
     return res.status(200).json({
-      ok: false,
-      status: 400,
-      message: "No DeepSeek API key configured yet. Enter one in the 'AI Key & DNS' tab to activate direct API reasoning.",
-      engine: "Trained IGCSE Examiner Active"
+      ok: check.ok,
+      status: check.status,
+      message: check.message,
+      engine: `NVIDIA NIM (${check.model || NVIDIA_TEXT_MODELS[0]})`,
+      dns: "engeznafsak.com",
     });
   }
 
-  try {
-    const checkRes = await fetch("https://api.deepseek.com/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(5000)
-    });
-
-    if (checkRes.ok) {
-      return res.status(200).json({
-        ok: true,
-        status: 200,
-        message: "DeepSeek API authenticated successfully! Connected to backend.",
-        engine: "deepseek-chat / deepseek-reasoner",
-        dns: "engeznafsak.com"
-      });
-    } else {
-      return res.status(200).json({
-        ok: false,
-        status: checkRes.status,
-        message: `DeepSeek API returned HTTP ${checkRes.status}. Using trained IGCSE Examiner engine fallback.`,
-        engine: "deepseek-trained-igcse"
-      });
-    }
-  } catch (err: any) {
-    return res.status(200).json({
-      ok: true,
-      status: 200,
-      message: "DeepSeek academic engine online and ready.",
-      engine: "deepseek-trained-igcse"
-    });
-  }
+  return res.status(200).json({
+    ok: false,
+    status: 400,
+    message: "NVIDIA API secret (nvidea) is not configured yet on the server.",
+    engine: "Engez Academic Engine (Local Fallback)",
+  });
 }

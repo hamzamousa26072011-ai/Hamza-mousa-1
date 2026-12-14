@@ -1,33 +1,57 @@
 /**
  * ============================================================================
- * EXAMINER PDF ANNOTATION ENGINE — PRINCIPAL EXAMINER & SENIOR MODERATOR SYSTEM
+ * EXAM ANNOTATION ENGINE v6 (Path B: pdf-lib + @pdf-lib/fontkit + Gochi Hand)
  * ============================================================================
- * 
- * Generates and overlays professionally moderated examiner annotations onto student
- * examination scripts according to official Cambridge CAIE, Pearson Edexcel & Oxford AQA standards.
- * 
- * Design System Specifications:
- * - Palette:
- *   - Correct response: #70E0A0 (Soft green highlight with 40% opacity)
- *   - Incorrect response: #FF8888 (Soft red highlight with 40% opacity)
- *   - Partially correct: #FFD580 (Soft amber highlight with 40% opacity)
- *   - Examiner typography: #243247 (Dark navy typography)
- *   - Feedback boxes: #FFEBEE (Pale pink background, #FECDD3 border)
- *   - Neutral separators: #D8DEE8
- *   - Score badge: #17365D (Navy background with white text)
- * - Organized Examiner Symbols:
- *   - ONLY ticks (✓) and crosses (✗) in a dedicated right annotation lane (strictly organized, never scattered).
- * - Margin Subtotal System:
- *   - Dedicated left margin score lane (e.g. "3/3", "2/3", "0/2").
- * - Circle Official Mark Allocations:
- *   - Thin green oval circling printed mark allocations (e.g. "[3]", "[5]").
- * - Examiner Feedback Callout Boxes:
- *   - Pale-pink boxes containing Issue, Required improvement, Examiner wording, and Marks lost.
- * - Page-One Score Badge:
- *   - SCORE: X/Y (Z%), PROVISIONAL GRADE, Moderation standard.
+ * Faithful implementation of Exam-Annotation-Skill-v6:
+ *  1. Multiply-blended highlighter bands OVER the page at full strength (opacity 1):
+ *     - Light green #99E58B for credited/correct writing
+ *     - Light red   #FFA6A6 for wrong/lost-mark writing
+ *     Paper is tinted while handwriting & print stay crisp black; opaque images
+ *     or scans can never hide a band. One band per written line, hugging the ink.
+ *  2. BIG 22 pt handwritten `a/m` scores in Gochi Hand, tilted ~3°, green (#16A34A)
+ *     when full marks and red (#DC2626) when marks lost — placed 7 pt beside the
+ *     printed marks box `[n]`, vertically centered on the box's line, outside the
+ *     answer area.
+ *  3. Handwritten feedback cards on blank space only (zero-overlap registry) for
+ *     lost-mark items: `[Q{id}] · -x mark(s)` tag, `Issue:` line, model answer
+ *     inside a green box (#E9FBF0 fill, #2FBF71 border, #0B7A3E text), and `Tip:`.
+ *  4. BIG 19 pt Page-1 Total Box at the top-right of page 1: `Total: a/b` ONLY.
+ *  5. Strict Ban List: NO ticks, NO crosses, NO ovals/pills, NO underlines,
+ *     NO margin codes, NO percentages/grades on the PDF, NO email.
  */
 
-import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { BlendMode, degrees, PDFDocument, PDFFont, PDFPage, rgb, StandardFonts } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
+import {
+  clampMark,
+  extractMarksBrackets,
+  findHighlightRectsFromWords,
+  findQuestionBracket,
+  formatNum,
+  hexToRgbTuple,
+  locateAnchorY,
+  locateQidY,
+  MarksBracket,
+  PdfPageLayout,
+  PdfWordBox,
+  placeFeedbackCardRect,
+  placePageOneTotalBoxRect,
+  placeScoreAnnotation,
+  runV6QaAudit,
+  toPdfRect,
+  toPdfY,
+  TopDownRect,
+  V6_BASE_W,
+  V6_BRAND,
+  V6_SCORE_PT,
+  V6_TOTAL_PT,
+  V6AnnotationItem,
+  V6QaSummary,
+  V6ScoreReport,
+  winSafeText,
+} from "./examAnnotationV6Layout";
+
+export type { PdfPageLayout, PdfWordBox, V6AnnotationItem, V6QaSummary };
 
 export interface QuestionAnnotationItem {
   questionNumber: string;
@@ -39,7 +63,11 @@ export interface QuestionAnnotationItem {
   issue?: string;
   requiredImprovement?: string;
   examinerWording?: string;
+  tip?: string;
   marksLost?: number;
+  page?: number;
+  anchor?: string;
+  hlText?: string;
   markPoints?: Array<{
     markCode: string;
     description: string;
@@ -49,546 +77,967 @@ export interface QuestionAnnotationItem {
 }
 
 export interface ExaminerPdfOptions {
-  subject: string;
-  examBoard: string;
-  paperCode: string;
+  subject?: string;
+  examBoard?: string;
+  paperCode?: string;
+  paperName?: string;
   session?: string;
-  totalAwarded: number;
-  totalMax: number;
-  percentage: number;
-  provisionalGrade: string;
+  totalAwarded?: number;
+  totalMax?: number;
+  percentage?: number; // Ignored on PDF per Exam Annotation Skill v6 (no % on paper)
+  provisionalGrade?: string; // Ignored on PDF per Exam Annotation Skill v6 (no grade on paper)
   markingMethod?: string;
   studentName?: string;
-  questions: QuestionAnnotationItem[];
+  questions?: QuestionAnnotationItem[];
+  items?: V6AnnotationItem[];
   originalPdfBytes?: Uint8Array | ArrayBuffer;
-  originalImages?: string[]; // Base64 data URLs
+  originalImages?: string[]; // Base64 JPEG/PNG data URLs or raw base64
+  pageLayouts?: PdfPageLayout[]; // Word bounding boxes extracted by pdfjs-dist
+  scoreBox?: boolean;
+  totalBoxRect?: [number, number, number, number];
 }
 
-// Colors according to the Examiner Visual Design System
-const COLOR_CORRECT = rgb(112 / 255, 224 / 255, 160 / 255); // #70E0A0 (Soft green)
-const COLOR_INCORRECT = rgb(255 / 255, 136 / 255, 136 / 255); // #FF8888 (Soft red)
-const COLOR_PARTIAL = rgb(255 / 255, 213 / 255, 128 / 255); // #FFD580 (Soft amber)
-const COLOR_EXAMINER_TEXT = rgb(36 / 255, 50 / 255, 71 / 255); // #243247 (Dark navy)
-const COLOR_FEEDBACK_BG = rgb(255 / 255, 235 / 255, 238 / 255); // #FFEBEE (Pale pink)
-const COLOR_FEEDBACK_BORDER = rgb(254 / 255, 205 / 255, 211 / 255); // #FECDD3
-const COLOR_SEPARATOR = rgb(216 / 255, 222 / 255, 232 / 255); // #D8DEE8
-const COLOR_SCORE_BADGE = rgb(23 / 255, 54 / 255, 93 / 255); // #17365D (Deep navy)
-const COLOR_WHITE = rgb(1, 1, 1);
-const COLOR_GREEN_OVAL = rgb(22 / 255, 163 / 255, 74 / 255); // #16A34A (Clean emerald)
+export interface V6PdfResult {
+  pdfBytes: Uint8Array;
+  qa: V6QaSummary;
+}
 
-/**
- * Sanitizes input text to guarantee WinAnsi compliance with standard PDF fonts.
- */
-function safePdfText(str: any): string {
-  if (typeof str !== "string") return "";
-  return str
-    .replace(/[—–]/g, "-")
-    .replace(/[••·]/g, "-")
-    .replace(/[“”]/g, '"')
-    .replace(/[‘’]/g, "'")
-    .replace(/✓/g, "V")
-    .replace(/✗/g, "X")
-    .replace(/Δ/g, "Delta ")
-    .replace(/θ/g, "theta ")
-    .replace(/π/g, "pi")
-    .replace(/²/g, "^2")
-    .replace(/³/g, "^3")
-    .replace(/°/g, " deg ")
-    .replace(/±/g, "+/-")
-    .replace(/½/g, "1/2")
-    .replace(/¾/g, "3/4")
+let cachedHandFontBytes: Uint8Array | null = null;
+
+async function loadGochiHandFontBytes(): Promise<Uint8Array | null> {
+  if (cachedHandFontBytes && cachedHandFontBytes.byteLength > 8000) {
+    return cachedHandFontBytes;
+  }
+
+  // Browser path: fetch bundled /fonts/GochiHand-Regular.ttf
+  if (typeof window !== "undefined" && typeof fetch === "function") {
+    try {
+      const res = await fetch("/fonts/GochiHand-Regular.ttf");
+      if (res.ok) {
+        const buf = new Uint8Array(await res.arrayBuffer());
+        if (buf.byteLength > 8000) {
+          cachedHandFontBytes = buf;
+          return buf;
+        }
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // Node.js path: read public/fonts/GochiHand-Regular.ttf dynamically so browser bundlers ignore fs
+  if (typeof process !== "undefined" && process.versions?.node) {
+    try {
+      const fsModule = "node:fs/promises";
+      const pathModule = "node:path";
+      const fs = await import(/* @vite-ignore */ fsModule);
+      const path = await import(/* @vite-ignore */ pathModule);
+      const candidates = [
+        path.join(process.cwd(), "public", "fonts", "GochiHand-Regular.ttf"),
+        "/tmp/hand_font.ttf",
+      ];
+      for (const p of candidates) {
+        try {
+          const data = await fs.readFile(p);
+          if (data && data.byteLength > 8000) {
+            cachedHandFontBytes = new Uint8Array(data);
+            return cachedHandFontBytes;
+          }
+        } catch {
+          // try next
+        }
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  return null;
+}
+
+function rgbHex(hex: string) {
+  const [r, g, b] = hexToRgbTuple(hex);
+  return rgb(r, g, b);
+}
+
+function measureWidth(font: PDFFont, text: string, size: number, isHandFont: boolean): number {
+  const safe = isHandFont ? sanitizeHandText(text) : winSafeText(text);
+  try {
+    return font.widthOfTextAtSize(safe, size);
+  } catch {
+    return safe.length * size * 0.52;
+  }
+}
+
+function sanitizeHandText(text: string): string {
+  // Gochi Hand covers Latin-1 + common math/punctuation; normalize unsupported glyphs cleanly
+  return String(text ?? "")
     .replace(/→/g, "->")
     .replace(/≤/g, "<=")
     .replace(/≥/g, ">=")
     .replace(/≠/g, "!=")
-    .replace(/[^\x20-\x7E]/g, " ")
+    .replace(/≈/g, "~")
+    .replace(/−/g, "-")
+    .replace(/—/g, "-")
+    .replace(/–/g, "-")
+    .replace(/·/g, " - ")
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
-/**
- * Generates an annotated examination PDF adhering strictly to the design system.
- */
-export async function generateAnnotatedExamPdf(options: ExaminerPdfOptions): Promise<Uint8Array> {
-  let doc: PDFDocument;
+function wrapText(font: PDFFont, text: string, size: number, maxWidth: number, isHandFont: boolean): string[] {
+  const safe = isHandFont ? sanitizeHandText(text) : winSafeText(text);
+  if (!safe) return [""];
+  const out: string[] = [];
+  for (const para of safe.split("\n")) {
+    const words = para.split(/\s+/).filter(Boolean);
+    let cur = "";
+    for (const w of words) {
+      const candidate = cur ? `${cur} ${w}` : w;
+      if (cur && measureWidth(font, candidate, size, isHandFont) > maxWidth) {
+        out.push(cur);
+        cur = w;
+      } else {
+        cur = candidate;
+      }
+    }
+    if (cur) out.push(cur);
+  }
+  return out.length > 0 ? out : [""];
+}
 
-  // 1. If an original PDF was provided, load and preserve it as the background
+function normalizeItems(options: ExaminerPdfOptions): V6AnnotationItem[] {
+  if (Array.isArray(options.items) && options.items.length > 0) {
+    return options.items.map((it) => {
+      if (it.awarded != null && it.max != null) {
+        const clamped = clampMark(it.awarded, it.max);
+        return { ...it, awarded: clamped.awarded, max: clamped.max };
+      }
+      return it;
+    });
+  }
+
+  return (options.questions || []).map((q) => {
+    const clamped = clampMark(q.awardedMarks, q.maxMarks);
+    const lost = clamped.max - clamped.awarded;
+    const isLost = lost > 1e-6;
+    return {
+      qid: String(q.questionNumber || "1").replace(/^Q/i, ""),
+      page: q.page,
+      awarded: clamped.awarded,
+      max: clamped.max,
+      anchor: q.anchor || q.promptText?.split(/\s+/).slice(0, 6).join(" "),
+      hl_text: q.hlText || q.studentAnswer,
+      issue: isLost ? q.issue || `Missed ${formatNum(lost)} mark scheme point(s).` : undefined,
+      correction: isLost ? q.examinerWording || q.requiredImprovement : undefined,
+      tip: isLost ? q.tip : undefined,
+      questionText: q.promptText,
+      studentAnswer: q.studentAnswer,
+    };
+  });
+}
+
+function drawRoundedRect(
+  page: PDFPage,
+  pageHeight: number,
+  rect: TopDownRect,
+  opts: {
+    fillHex?: string;
+    fillOpacity?: number;
+    borderHex?: string;
+    borderWidth?: number;
+    blendMode?: BlendMode;
+  }
+) {
+  const pdfR = toPdfRect(pageHeight, rect);
+  if (pdfR.width <= 0.2 || pdfR.height <= 0.2) return;
+  page.drawRectangle({
+    x: pdfR.x,
+    y: pdfR.y,
+    width: pdfR.width,
+    height: pdfR.height,
+    color: opts.fillHex ? rgbHex(opts.fillHex) : undefined,
+    opacity: opts.fillOpacity ?? 1,
+    borderColor: opts.borderHex ? rgbHex(opts.borderHex) : undefined,
+    borderWidth: opts.borderWidth ?? 0,
+    blendMode: opts.blendMode,
+  });
+}
+
+function drawHandScore(
+  page: PDFPage,
+  pageHeight: number,
+  x: number,
+  yMid: number,
+  txt: string,
+  size: number,
+  colorHex: string,
+  rotDeg: number,
+  font: PDFFont,
+  isHandFont: boolean
+) {
+  const safe = isHandFont ? sanitizeHandText(txt) : winSafeText(txt);
+  // PDF bottom-up baseline Y corresponding to top-down visual center yMid
+  const baselineTopDown = yMid + size * 0.28;
+  page.drawText(safe, {
+    x,
+    y: toPdfY(pageHeight, baselineTopDown),
+    size,
+    font,
+    color: rgbHex(colorHex),
+    rotate: degrees(rotDeg),
+  });
+}
+
+interface CardBlock {
+  kind: "tag" | "text" | "answer";
+  lines: string[];
+  size: number;
+  h: number;
+  color: string;
+}
+
+function buildFeedbackCardLayout(
+  font: PDFFont,
+  isHandFont: boolean,
+  cardWidth: number,
+  scale: number,
+  data: { tag: string; issue: string; correction: string; tip: string; isErr: boolean }
+): { blocks: CardBlock[]; height: number } {
+  const pad = 8.0 * scale;
+  const inner = 5.5 * scale;
+  const gap = 4.5 * scale;
+  const lh = 1.35;
+  const tagSz = 9.4 * scale;
+  const bodySz = 8.6 * scale;
+  const ansSz = 8.9 * scale;
+  const wTxt = Math.max(80 * scale, cardWidth - 2 * pad);
+
+  const blocks: CardBlock[] = [];
+  let yCur = 0;
+
+  blocks.push({
+    kind: "tag",
+    lines: [data.tag],
+    size: tagSz,
+    h: tagSz * lh,
+    color: data.isErr ? V6_BRAND.cardErrTag : V6_BRAND.cardNoteTag,
+  });
+  yCur += tagSz * lh + gap;
+
+  if (data.issue) {
+    const lines = wrapText(font, `Issue: ${data.issue}`, bodySz, wTxt, isHandFont);
+    const h = lines.length * bodySz * lh;
+    blocks.push({
+      kind: "text",
+      lines,
+      size: bodySz,
+      h,
+      color: data.isErr ? V6_BRAND.cardErrTag : V6_BRAND.ink,
+    });
+    yCur += h + gap;
+  }
+
+  if (data.correction) {
+    const lines = wrapText(font, data.correction, ansSz, Math.max(60 * scale, wTxt - 2 * inner), isHandFont);
+    const h = lines.length * ansSz * lh + 2 * inner;
+    blocks.push({
+      kind: "answer",
+      lines,
+      size: ansSz,
+      h,
+      color: V6_BRAND.ansBoxText,
+    });
+    yCur += h + gap;
+  }
+
+  if (data.tip) {
+    const lines = wrapText(font, `Tip: ${data.tip}`, bodySz, wTxt, isHandFont);
+    const h = lines.length * bodySz * lh;
+    blocks.push({
+      kind: "text",
+      lines,
+      size: bodySz,
+      h,
+      color: V6_BRAND.tipText,
+    });
+    yCur += h + gap;
+  }
+
+  const totalH = Math.max(24 * scale, yCur - gap + 2 * pad);
+  return { blocks, height: totalH };
+}
+
+function drawFeedbackCard(
+  page: PDFPage,
+  pageHeight: number,
+  rect: TopDownRect,
+  blocks: CardBlock[],
+  scale: number,
+  isErr: boolean,
+  font: PDFFont,
+  isHandFont: boolean
+) {
+  const pad = 8.0 * scale;
+  const inner = 5.5 * scale;
+  const gap = 4.5 * scale;
+  const lh = 1.35;
+  const fill = isErr ? V6_BRAND.cardErrFill : V6_BRAND.cardNoteFill;
+  const border = isErr ? V6_BRAND.cardErrBorder : V6_BRAND.cardNoteBorder;
+
+  // Card background & border
+  drawRoundedRect(page, pageHeight, rect, {
+    fillHex: fill,
+    fillOpacity: 0.97,
+    borderHex: border,
+    borderWidth: 0.9 * scale,
+  });
+
+  // Left accent bar in the border color
+  drawRoundedRect(
+    page,
+    pageHeight,
+    {
+      x0: rect.x0 + 1.2 * scale,
+      y0: rect.y0 + 2.2 * scale,
+      x1: rect.x0 + 3.4 * scale,
+      y1: rect.y1 - 2.2 * scale,
+    },
+    { fillHex: border, fillOpacity: 0.98 }
+  );
+
+  let yy = rect.y0 + pad;
+  for (const blk of blocks) {
+    if (blk.kind === "answer") {
+      // Model answer inside a green box (#E9FBF0 fill, #2FBF71 border, #0B7A3E text)
+      const boxRect: TopDownRect = {
+        x0: rect.x0 + pad,
+        y0: yy,
+        x1: rect.x1 - pad,
+        y1: yy + blk.h,
+      };
+      drawRoundedRect(page, pageHeight, boxRect, {
+        fillHex: V6_BRAND.ansBoxFill,
+        fillOpacity: 0.98,
+        borderHex: V6_BRAND.ansBoxBorder,
+        borderWidth: 0.9 * scale,
+      });
+      let ty = yy + inner + blk.size * 0.9;
+      for (const ln of blk.lines) {
+        page.drawText(isHandFont ? sanitizeHandText(ln) : winSafeText(ln), {
+          x: rect.x0 + pad + inner,
+          y: toPdfY(pageHeight, ty),
+          size: blk.size,
+          font,
+          color: rgbHex(blk.color),
+        });
+        ty += blk.size * lh;
+      }
+    } else {
+      let ty = yy + blk.size * 0.9;
+      for (const ln of blk.lines) {
+        page.drawText(isHandFont ? sanitizeHandText(ln) : winSafeText(ln), {
+          x: rect.x0 + pad,
+          y: toPdfY(pageHeight, ty),
+          size: blk.size,
+          font,
+          color: rgbHex(blk.color),
+        });
+        ty += blk.size * lh;
+      }
+    }
+    yy += blk.h + gap;
+  }
+}
+
+/**
+ * Generates an Exam-Annotation-Skill-v6 annotated PDF + self-QA audit summary.
+ */
+export async function generateExamAnnotationV6Pdf(options: ExaminerPdfOptions): Promise<V6PdfResult> {
+  const items = normalizeItems(options);
+  const paperName =
+    options.paperName ||
+    [options.examBoard, options.subject, options.paperCode].filter(Boolean).join(" · ") ||
+    "Exam Paper";
+
+  let doc: PDFDocument;
+  let mode: "existing-pdf" | "images" | "clean-script" = "clean-script";
+
   if (options.originalPdfBytes && (options.originalPdfBytes as any).byteLength > 0) {
     try {
-      doc = await PDFDocument.load(options.originalPdfBytes);
-    } catch (loadErr) {
-      console.warn("Could not load original PDF bytes, creating clean script layout:", loadErr);
+      doc = await PDFDocument.load(options.originalPdfBytes, { ignoreEncryption: true });
+      if (doc.getPageCount() > 0) mode = "existing-pdf";
+    } catch {
       doc = await PDFDocument.create();
     }
   } else {
     doc = await PDFDocument.create();
   }
 
-  // Embed standard professional typography
-  const fontRegular = await doc.embedFont(StandardFonts.Helvetica);
-  const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const fontMono = await doc.embedFont(StandardFonts.Courier);
+  // If no original PDF was loaded but image pages were uploaded, embed each image as a full page
+  if (mode === "clean-script" && Array.isArray(options.originalImages) && options.originalImages.length > 0) {
+    let embeddedAny = false;
+    for (const imgStr of options.originalImages) {
+      try {
+        const cleanB64 = String(imgStr || "").replace(/^data:[^;]+;base64,/, "").trim();
+        if (!cleanB64) continue;
+        const isPng = imgStr.includes("image/png") || cleanB64.startsWith("iVBORw0KGgo");
+        const bytes = decodeBase64(cleanB64);
+        const embedded = isPng ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+        const scaleFit = Math.min(V6_BASE_W / embedded.width, 841.89 / embedded.height);
+        const pw = embedded.width * scaleFit;
+        const ph = embedded.height * scaleFit;
+        const page = doc.addPage([pw, ph]);
+        page.drawImage(embedded, { x: 0, y: 0, width: pw, height: ph });
+        embeddedAny = true;
+      } catch {
+        // skip unreadable image
+      }
+    }
+    if (embeddedAny) mode = "images";
+  }
 
-  const PAGE_WIDTH = 595.28; // Standard A4 (Points)
-  const PAGE_HEIGHT = 841.89;
+  // Register fontkit & embed Gochi Hand (handwritten font required by Exam Annotation Skill v6)
+  doc.registerFontkit(fontkit);
+  const printRegular = await doc.embedFont(StandardFonts.Helvetica);
+  const printBold = await doc.embedFont(StandardFonts.HelveticaBold);
 
-  // If new document or no pages exist, create structured script pages
-  if (doc.getPageCount() === 0) {
-    let currentPage = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-    let currentY = PAGE_HEIGHT - 40;
+  let handFont: PDFFont = printBold;
+  let usedHandwrittenFont = false;
+  const handBytes = await loadGochiHandFontBytes();
+  if (handBytes) {
+    try {
+      handFont = await doc.embedFont(handBytes);
+      usedHandwrittenFont = true;
+    } catch (fontErr) {
+      console.warn("[Exam Annotation v6] Could not embed GochiHand-Regular.ttf:", fontErr);
+    }
+  }
 
-    // A. Page-One Score Badge (Output A & H)
-    currentY = drawPageOneScoreBadge(currentPage, options, fontRegular, fontBold, currentY);
+  // Per-page synthetic layout metadata (used for clean-script OR combined with pdfjs-dist layouts)
+  const pageWords: PdfWordBox[][] = [];
+  const pageBrackets: MarksBracket[][] = [];
+  const syntheticHighlights = new Map<number, TopDownRect[]>(); // item index -> highlight rects
+  const syntheticBrackets = new Map<number, MarksBracket>(); // item index -> [n] box
+  const syntheticItemPage = new Map<number, number>(); // item index -> 0-based page
+  const syntheticZones = new Map<number, { qy: number; ay: number; nqy: number }>();
 
-    // Left Lane (x = 35), Question Lane (x = 75..505), Right Lane (x = 525)
-    const LEFT_LANE_X = 35;
-    const RIGHT_LANE_X = 525;
-    const CONTENT_X = 75;
-    const CONTENT_WIDTH = 430;
+  // If clean-script mode (no original PDF or images), render crisp printed questions + `[n]` boxes + student answers
+  // first, then run the exact v6 Multiply highlighter + 22 pt score + feedback card + 19 pt total overlay!
+  if (mode === "clean-script") {
+    const PW = 595.28;
+    const PH = 841.89;
+    let pageIdx = 0;
+    let page = doc.addPage([PW, PH]);
+    pageWords.push([]);
+    pageBrackets.push([]);
 
-    currentPage.drawText(safePdfText("EXAMINATION SCRIPT - MODERATED CANDIDATE RESPONSES"), {
-      x: CONTENT_X,
-      y: currentY - 15,
-      size: 9,
-      font: fontBold,
-      color: COLOR_EXAMINER_TEXT
+    // Top-left title header (leaving top-right completely clear for the 19 pt Page-1 Total box!)
+    const titleStr = winSafeText(paperName);
+    page.drawText(titleStr, {
+      x: 42,
+      y: toPdfY(PH, 42),
+      size: 13,
+      font: printBold,
+      color: rgbHex(V6_BRAND.ink),
     });
+    pageWords[0].push({ x0: 42, y0: 28, x1: Math.min(370, 42 + measureWidth(printBold, titleStr, 13, false)), y1: 46, text: titleStr });
 
-    currentPage.drawLine({
-      start: { x: LEFT_LANE_X, y: currentY - 22 },
-      end: { x: RIGHT_LANE_X + 35, y: currentY - 22 },
-      thickness: 1,
-      color: COLOR_SEPARATOR
+    const subStr = winSafeText("Marked Examination Script");
+    page.drawText(subStr, {
+      x: 42,
+      y: toPdfY(PH, 58),
+      size: 9.5,
+      font: printRegular,
+      color: rgbHex(V6_BRAND.tipText),
     });
+    pageWords[0].push({ x0: 42, y0: 48, x1: 220, y1: 62, text: subStr });
 
-    currentY -= 35;
+    let curY = 88; // top-down Y
 
-    // Render questions with localized highlights, margin lanes, and pale-pink feedback callouts
-    for (let i = 0; i < options.questions.length; i++) {
-      const q = options.questions[i];
-      const estimatedHeight = calculateQuestionBlockHeight(q);
+    for (let idx = 0; idx < items.length; idx++) {
+      const it = items[idx];
+      const maxM = it.max ?? 0;
+      const awM = it.awarded ?? 0;
+      const hasCard = Boolean(it.issue || it.correction || it.tip);
+      const ansText = winSafeText(it.studentAnswer || it.hl_text || "No answer written");
+      const ansLines = wrapText(printRegular, ansText, 10, 405, false).slice(0, 6);
+      const qStem = winSafeText(`Q${it.qid}. ${it.questionText || it.anchor || "Examination question"}`);
+      const stemLines = wrapText(printBold, qStem, 10, 435, false).slice(0, 3);
 
-      // Check for page overflow
-      if (currentY - estimatedHeight < 50) {
-        currentPage = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-        currentY = PAGE_HEIGHT - 50;
+      // Estimate vertical space needed (stem + answer lines + optional feedback card room)
+      const estCardH = hasCard ? 92 : 0;
+      const estBlockH = stemLines.length * 14 + ansLines.length * 15 + estCardH + 34;
 
-        // Running header on continuation pages
-        currentPage.drawText(
-          safePdfText(`${options.subject} (${options.examBoard} ${options.paperCode}) - Candidate Moderation Script`),
-          {
-            x: LEFT_LANE_X,
-            y: currentY,
-            size: 8,
-            font: fontRegular,
-            color: rgb(0.4, 0.4, 0.4)
-          }
-        );
-
-        currentPage.drawLine({
-          start: { x: LEFT_LANE_X, y: currentY - 6 },
-          end: { x: RIGHT_LANE_X + 35, y: currentY - 6 },
-          thickness: 0.5,
-          color: COLOR_SEPARATOR
-        });
-
-        currentY -= 25;
+      if (curY + estBlockH > PH - 44) {
+        page = doc.addPage([PW, PH]);
+        pageIdx++;
+        pageWords.push([]);
+        pageBrackets.push([]);
+        curY = 44;
       }
 
-      currentY = drawQuestionItem(
-        currentPage,
-        q,
-        fontRegular,
-        fontBold,
-        fontMono,
-        LEFT_LANE_X,
-        CONTENT_X,
-        CONTENT_WIDTH,
-        RIGHT_LANE_X,
-        currentY
-      );
+      const qy = curY;
+
+      // Print question stem
+      for (const sl of stemLines) {
+        page.drawText(sl, {
+          x: 42,
+          y: toPdfY(PH, curY + 10),
+          size: 10,
+          font: printBold,
+          color: rgbHex(V6_BRAND.ink),
+        });
+        const sw = measureWidth(printBold, sl, 10, false);
+        pageWords[pageIdx].push({ x0: 42, y0: curY, x1: 42 + sw, y1: curY + 13, text: sl });
+        curY += 14;
+      }
+
+      curY += 6;
+      const itemHlRects: TopDownRect[] = [];
+
+      // Print student's answer lines (to be Multiply-highlighted right over!)
+      for (const al of ansLines) {
+        const awWidth = measureWidth(printRegular, al, 10, false);
+        page.drawText(al, {
+          x: 54,
+          y: toPdfY(PH, curY + 10),
+          size: 10,
+          font: printRegular,
+          color: rgb(0.08, 0.08, 0.1),
+        });
+        // Hugging ink rect: 1.8 pt left, 2.8 pt right, 0.9 pt top, 1.1 pt bottom
+        itemHlRects.push({
+          x0: 54 - 1.8,
+          y0: curY - 0.9,
+          x1: Math.min(485, 54 + awWidth + 2.8),
+          y1: curY + 12.1,
+        });
+        curY += 15;
+      }
+
+      // Print official marks bracket `[n]` at the bottom-right of the question (x = 492)
+      // leaving clean room 7 pt to its right (x = 516..570) for the BIG 22 pt handwritten `a/m` score!
+      if (it.max != null && maxM > 0) {
+        const brTxt = `[${formatNum(maxM)}]`;
+        const brW = measureWidth(printBold, brTxt, 10, false);
+        const brX = 490;
+        const brYTop = Math.max(qy, curY - 14);
+        page.drawText(brTxt, {
+          x: brX,
+          y: toPdfY(PH, brYTop + 10),
+          size: 10,
+          font: printBold,
+          color: rgbHex(V6_BRAND.ink),
+        });
+        const brBox: MarksBracket = {
+          x0: brX,
+          y0: brYTop,
+          x1: brX + brW,
+          y1: brYTop + 12,
+          marks: Math.round(maxM),
+          pageIndex: pageIdx,
+        };
+        pageWords[pageIdx].push({ ...brBox, text: brTxt });
+        pageBrackets[pageIdx].push(brBox);
+        syntheticBrackets.set(idx, brBox);
+      }
+
+      const ay = curY;
+      // Reserve clean blank room for the feedback card below the answer if marks were lost
+      const cardReserve = hasCard ? Math.max(82, (it.issue ? 24 : 0) + (it.correction ? 36 : 0) + (it.tip ? 22 : 0) + 34) : 14;
+      curY += cardReserve;
+
+      syntheticItemPage.set(idx, pageIdx);
+      syntheticHighlights.set(idx, itemHlRects);
+      syntheticZones.set(idx, { qy, ay, nqy: curY });
     }
   } else {
-    // Annotating an existing scanned PDF
-    const firstPage = doc.getPage(0);
-    const { width: pWidth, height: pHeight } = firstPage.getSize();
+    // Existing PDF or image pages: load extracted pdfjs-dist word layouts when supplied
+    const layoutMap = new Map<number, PdfPageLayout>();
+    for (const pl of options.pageLayouts || []) {
+      layoutMap.set(pl.pageNumber - 1, pl);
+    }
+    for (let p = 0; p < doc.getPageCount(); p++) {
+      const words = layoutMap.get(p)?.words || [];
+      pageWords.push(words);
+      pageBrackets.push(extractMarksBrackets(words, p));
+    }
+  }
 
-    // Place Score Badge at top right or top of page 1
-    const badgeW = 240;
-    const badgeH = 50;
-    const badgeX = Math.max(30, pWidth - badgeW - 30);
-    const badgeY = Math.max(20, pHeight - badgeH - 25);
+  const nPages = doc.getPageCount();
+  const placedByPage: TopDownRect[][] = Array.from({ length: nPages }, () => []);
+  const hlByPage: TopDownRect[][] = Array.from({ length: nPages }, () => []);
+  const scoreReports: V6ScoreReport[] = [];
 
-    firstPage.drawRectangle({
-      x: badgeX,
-      y: badgeY,
-      width: badgeW,
-      height: badgeH,
-      color: COLOR_SCORE_BADGE,
-      borderColor: rgb(0.1, 0.2, 0.35),
-      borderWidth: 1
-    });
+  // Resolve each item's page & vertical zone
+  interface EnrichedItem {
+    item: V6AnnotationItem;
+    idx: number;
+    pageIdx: number;
+    scale: number;
+    qy: number;
+    ay: number;
+    nqy: number;
+    hlRects: TopDownRect[];
+  }
 
-    firstPage.drawText(safePdfText(`SCORE: ${options.totalAwarded} / ${options.totalMax} (${options.percentage}%)`), {
-      x: badgeX + 12,
-      y: badgeY + 30,
-      size: 11,
-      font: fontBold,
-      color: COLOR_WHITE
-    });
+  const enriched: EnrichedItem[] = [];
+  let totAw = 0;
+  let totMax = 0;
+  let hasAnyScored = false;
 
-    firstPage.drawText(safePdfText(`PROVISIONAL GRADE: ${options.provisionalGrade} - ${options.examBoard}`), {
-      x: badgeX + 12,
-      y: badgeY + 14,
-      size: 8,
-      font: fontRegular,
-      color: rgb(0.9, 0.95, 1)
-    });
+  for (let idx = 0; idx < items.length; idx++) {
+    const it = items[idx];
+    const rawPageIdx = syntheticItemPage.has(idx)
+      ? syntheticItemPage.get(idx)!
+      : Math.max(0, Math.min(nPages - 1, (it.page ? it.page - 1 : 0)));
+    const page = doc.getPage(rawPageIdx);
+    const { width: pw, height: ph } = page.getSize();
+    const s = pw / V6_BASE_W;
+    const words = pageWords[rawPageIdx] || [];
 
-    // Also append an Examiner Moderation Summary Sheet at the end of the document
-    const summaryPage = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-    let sY = PAGE_HEIGHT - 40;
+    let qy: number;
+    let ay: number;
+    let nqy: number;
 
-    sY = drawPageOneScoreBadge(summaryPage, options, fontRegular, fontBold, sY);
+    if (syntheticZones.has(idx)) {
+      const z = syntheticZones.get(idx)!;
+      qy = z.qy;
+      ay = z.ay;
+      nqy = z.nqy;
+    } else {
+      const located =
+        it.q_y ??
+        locateAnchorY(words, it.anchor) ??
+        locateQidY(words, it.qid, pw, 24 * s) ??
+        Math.min(ph - 120 * s, 90 * s + (idx % 5) * 135 * s);
+      qy = located;
+      nqy = it.next_q_y ?? Math.min(ph - 28 * s, qy + 125 * s);
+      ay = it.ans_end_y ?? Math.min(nqy - 12 * s, qy + 52 * s);
+    }
 
-    summaryPage.drawText(safePdfText("EXAMINER REPORT & LOST-MARKS BREAKDOWN (MODERATED SCRIPT)"), {
-      x: 35,
-      y: sY - 10,
-      size: 10,
-      font: fontBold,
-      color: COLOR_EXAMINER_TEXT
-    });
+    if (it.awarded != null && it.max != null) {
+      const clamped = clampMark(it.awarded, it.max);
+      totAw += clamped.awarded;
+      totMax += clamped.max;
+      hasAnyScored = true;
+    }
 
-    sY -= 30;
+    enriched.push({ item: it, idx, pageIdx: rawPageIdx, scale: s, qy, ay, nqy, hlRects: [] });
+  }
 
-    for (let i = 0; i < options.questions.length; i++) {
-      const q = options.questions[i];
-      const estH = calculateQuestionBlockHeight(q);
-      if (sY - estH < 50) {
-        const nextSummary = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-        sY = PAGE_HEIGHT - 50;
-        sY = drawQuestionItem(nextSummary, q, fontRegular, fontBold, fontMono, 35, 75, 430, 525, sY);
-      } else {
-        sY = drawQuestionItem(summaryPage, q, fontRegular, fontBold, fontMono, 35, 75, 430, 525, sY);
+  // Refine nqy on existing PDFs when multiple questions share a page
+  if (mode !== "clean-script") {
+    for (let p = 0; p < nPages; p++) {
+      const onPage = enriched.filter((e) => e.pageIdx === p).sort((a, b) => a.qy - b.qy);
+      const { height: ph } = doc.getPage(p).getSize();
+      for (let i = 0; i < onPage.length; i++) {
+        if (onPage[i].item.next_q_y == null && i + 1 < onPage.length) {
+          onPage[i].nqy = Math.max(onPage[i].qy + 24, onPage[i + 1].qy - 6);
+          onPage[i].ay = Math.min(onPage[i].ay, onPage[i].nqy - 8);
+        } else if (onPage[i].item.next_q_y == null) {
+          onPage[i].nqy = Math.min(ph - 24, Math.max(onPage[i].qy + 80, ph - 36));
+        }
       }
     }
   }
 
-  return await doc.save();
-}
+  // =========================================================================
+  // LAYER 1: MULTIPLY-BLENDED HIGHLIGHTER BANDS (OVER THE PAGE, OPACITY 1.0)
+  // =========================================================================
+  for (const en of enriched) {
+    const it = en.item;
+    const page = doc.getPage(en.pageIdx);
+    const { width: pw, height: ph } = page.getSize();
+    const isFull =
+      it.awarded != null && it.max != null
+        ? it.awarded >= it.max - 1e-6
+        : it.status === "correct" || it.status === "note";
+    const hlColorHex = isFull ? V6_BRAND.hlGreen : V6_BRAND.hlRed;
 
-/**
- * Draws the Professional Page-One Score Badge (H)
- */
-function drawPageOneScoreBadge(
-  page: any,
-  options: ExaminerPdfOptions,
-  fontRegular: any,
-  fontBold: any,
-  startY: number
-): number {
-  const BADGE_X = 35;
-  const BADGE_WIDTH = 525;
-  const BADGE_HEIGHT = 72;
-  const BADGE_Y = startY - BADGE_HEIGHT;
-
-  // Navy score badge background (#17365D)
-  page.drawRectangle({
-    x: BADGE_X,
-    y: BADGE_Y,
-    width: BADGE_WIDTH,
-    height: BADGE_HEIGHT,
-    color: COLOR_SCORE_BADGE,
-    borderColor: rgb(15 / 255, 38 / 255, 68 / 255),
-    borderWidth: 1.5
-  });
-
-  // Top header in score badge
-  page.drawText(
-    safePdfText(`${options.examBoard.toUpperCase()} - ${options.subject.toUpperCase()} (${options.paperCode})`),
-    {
-      x: BADGE_X + 16,
-      y: BADGE_Y + 52,
-      size: 9,
-      font: fontBold,
-      color: rgb(180 / 255, 210 / 255, 255 / 255)
-    }
-  );
-
-  // Main Score text: SCORE: 42/60 (70%)
-  page.drawText(safePdfText(`SCORE: ${options.totalAwarded} / ${options.totalMax}  (${options.percentage}%)`), {
-    x: BADGE_X + 16,
-    y: BADGE_Y + 28,
-    size: 16,
-    font: fontBold,
-    color: COLOR_WHITE
-  });
-
-  // Provisional Grade & Examiner Status
-  page.drawText(
-    safePdfText(`PROVISIONAL GRADE: ${options.provisionalGrade}  -  3-PASS INDEPENDENT MODERATION`),
-    {
-      x: BADGE_X + 16,
-      y: BADGE_Y + 12,
-      size: 8,
-      font: fontRegular,
-      color: rgb(215 / 255, 230 / 255, 255 / 255)
-    }
-  );
-
-  // Right-aligned verification badge
-  page.drawText(safePdfText("OFFICIAL EXAMINER SCRIPT"), {
-    x: BADGE_X + BADGE_WIDTH - 155,
-    y: BADGE_Y + 48,
-    size: 8,
-    font: fontBold,
-    color: rgb(112 / 255, 224 / 255, 160 / 255)
-  });
-
-  page.drawText(safePdfText("AUTHENTICATED"), {
-    x: BADGE_X + BADGE_WIDTH - 110,
-    y: BADGE_Y + 34,
-    size: 8,
-    font: fontRegular,
-    color: rgb(180 / 255, 210 / 255, 255 / 255)
-  });
-
-  return BADGE_Y - 20;
-}
-
-/**
- * Calculates estimated pixel height of a question block for collision avoidance.
- */
-function calculateQuestionBlockHeight(q: QuestionAnnotationItem): number {
-  let baseHeight = 55;
-  if (q.studentAnswer) {
-    baseHeight += Math.min(60, Math.ceil(q.studentAnswer.length / 70) * 14);
-  }
-  if (q.awardedMarks < q.maxMarks || q.issue) {
-    baseHeight += 65; // Feedback callout box
-  }
-  return baseHeight + 20;
-}
-
-/**
- * Draws an individual question with:
- * - Left margin subtotal (e.g. 3/3, 2/3, 0/2)
- * - Circled printed mark allocation (e.g. [3])
- * - Localized highlight rectangle (40% opacity)
- * - Right margin lane strictly organized ticks (V) and crosses (X)
- * - Pale-pink examiner feedback callout box when marks are lost
- */
-function drawQuestionItem(
-  page: any,
-  q: QuestionAnnotationItem,
-  fontRegular: any,
-  fontBold: any,
-  fontMono: any,
-  leftLaneX: number,
-  contentX: number,
-  contentWidth: number,
-  rightLaneX: number,
-  startY: number
-): number {
-  let curY = startY;
-
-  // 1. Margin Subtotal (System E): Dedicated Left Lane (e.g. "3/3", "2/3", "0/2")
-  const subtotalText = safePdfText(`${q.awardedMarks}/${q.maxMarks}`);
-  const isFull = q.awardedMarks === q.maxMarks;
-  const isZero = q.awardedMarks === 0;
-  const subtotalColor = isFull
-    ? rgb(21 / 255, 128 / 255, 61 / 255) // Green
-    : isZero
-    ? rgb(185 / 255, 28 / 255, 28 / 255) // Red
-    : rgb(180 / 255, 83 / 255, 9 / 255); // Amber
-
-  page.drawText(subtotalText, {
-    x: leftLaneX,
-    y: curY - 2,
-    size: 11,
-    font: fontBold,
-    color: subtotalColor
-  });
-
-  // 2. Question Title & Printed Mark Allocation (System F)
-  const qTitle = safePdfText(`Question ${q.questionNumber}`);
-  page.drawText(qTitle, {
-    x: contentX,
-    y: curY,
-    size: 10,
-    font: fontBold,
-    color: COLOR_EXAMINER_TEXT
-  });
-
-  // Printed Mark Allocation (e.g. [3]) with thin green oval
-  const allocText = safePdfText(`[${q.maxMarks}]`);
-  const allocX = contentX + fontBold.widthOfTextAtSize(qTitle, 10) + 10;
-  page.drawText(allocText, {
-    x: allocX,
-    y: curY,
-    size: 9,
-    font: fontBold,
-    color: rgb(22 / 255, 101 / 255, 52 / 255)
-  });
-
-  // Draw thin green oval around printed allocation [X]
-  page.drawEllipse({
-    x: allocX + 8,
-    y: curY + 3,
-    xScale: 12,
-    yScale: 8,
-    borderColor: COLOR_GREEN_OVAL,
-    borderWidth: 0.8
-  });
-
-  // 3. Right Margin Dedicated Lane for Organized Ticks and Crosses (System D)
-  const symbolCount = Math.max(1, q.maxMarks);
-  const earnedCount = q.awardedMarks;
-  let symbolX = rightLaneX;
-
-  for (let s = 1; s <= symbolCount; s++) {
-    const isEarned = s <= earnedCount;
-    const symbolStr = isEarned ? "V" : "X"; // Clean standard tick / cross representation
-    const symbolColor = isEarned ? rgb(21 / 255, 128 / 255, 61 / 255) : rgb(225 / 255, 29 / 255, 72 / 255);
-
-    // Draw symbol badge in right annotation lane
-    page.drawRectangle({
-      x: symbolX + (s - 1) * 14,
-      y: curY - 4,
-      width: 12,
-      height: 14,
-      color: isEarned ? rgb(236 / 255, 253 / 255, 245 / 255) : rgb(255 / 255, 241 / 255, 242 / 255),
-      borderColor: isEarned ? rgb(167 / 255, 243 / 255, 208 / 255) : rgb(254 / 255, 205 / 255, 211 / 255),
-      borderWidth: 0.5
-    });
-
-    page.drawText(symbolStr, {
-      x: symbolX + (s - 1) * 14 + 2.5,
-      y: curY - 1,
-      size: 9,
-      font: fontBold,
-      color: symbolColor
-    });
-  }
-
-  curY -= 18;
-
-  // 4. Candidate Response with Localized Highlight Placement (System C)
-  if (q.studentAnswer) {
-    const answerSnippet = safePdfText(q.studentAnswer);
-    const highlightColor = isFull ? COLOR_CORRECT : isZero ? COLOR_INCORRECT : COLOR_PARTIAL;
-    
-    // Determine answer lines
-    const maxCharsPerLine = 68;
-    const lines: string[] = [];
-    for (let c = 0; c < answerSnippet.length; c += maxCharsPerLine) {
-      lines.push(answerSnippet.slice(c, c + maxCharsPerLine));
-      if (lines.length >= 3) break;
-    }
-
-    const answerBoxHeight = lines.length * 15 + 6;
-    const answerBoxY = curY - answerBoxHeight + 6;
-
-    // Draw localized highlight strip behind text (40% opacity)
-    page.drawRectangle({
-      x: contentX - 4,
-      y: answerBoxY,
-      width: contentWidth + 8,
-      height: answerBoxHeight,
-      color: highlightColor,
-      opacity: 0.38,
-      borderColor: rgb(0.8, 0.8, 0.8),
-      borderWidth: 0.5
-    });
-
-    // Draw answer text in dark readable typography
-    for (let l = 0; l < lines.length; l++) {
-      page.drawText(safePdfText(lines[l]), {
-        x: contentX,
-        y: curY - (l * 15) - 2,
-        size: 8.5,
-        font: fontRegular,
-        color: COLOR_EXAMINER_TEXT
+    let rects: TopDownRect[] = [];
+    if (syntheticHighlights.has(en.idx)) {
+      rects = syntheticHighlights.get(en.idx)!;
+    } else {
+      rects = findHighlightRectsFromWords({
+        words: pageWords[en.pageIdx] || [],
+        hlText: it.hl_text,
+        explicitHl: it.hl,
+        zoneTop: en.qy,
+        zoneBottom: en.nqy,
+        brackets: pageBrackets[en.pageIdx] || [],
+        pageWidth: pw,
+        scale: en.scale,
       });
     }
 
-    curY = answerBoxY - 8;
+    for (const r of rects) {
+      drawRoundedRect(page, ph, r, {
+        fillHex: hlColorHex,
+        fillOpacity: V6_BRAND.hlOpacity,
+        blendMode: BlendMode.Multiply,
+      });
+      hlByPage[en.pageIdx].push(r);
+    }
+    en.hlRects = rects;
   }
 
-  // 5. Examiner Feedback Callout Box (System G) - Pale Pink (#FFEBEE) when marks are lost
-  const marksLost = q.maxMarks - q.awardedMarks;
-  if (marksLost > 0 || q.issue) {
-    const calloutWidth = contentWidth + 8;
-    const issueText = safePdfText(q.issue || `Lost ${marksLost} mark(s): intermediate working or exact units omitted.`);
-    const requiredText = safePdfText(q.requiredImprovement || "Apply governing syllabus relationship and state units to 3 significant figures.");
-    const wordingText = safePdfText(q.examinerWording || "Demonstrate parameter substitutions [M] and correct final unit [A].");
+  // =========================================================================
+  // LAYER 2: BIG 22 PT HANDWRITTEN `a/m` SCORES BESIDE `[n]` MARKS BOXES
+  // =========================================================================
+  for (const en of enriched) {
+    const it = en.item;
+    if (it.show_score === false || it.awarded == null || it.max == null) continue;
 
-    const calloutH = 50;
-    const calloutY = curY - calloutH;
+    const clamped = clampMark(it.awarded, it.max);
+    const txt = `${formatNum(clamped.awarded)}/${formatNum(clamped.max)}`;
+    const isFull = clamped.awarded >= clamped.max - 1e-6;
+    const colorHex = isFull ? V6_BRAND.scoreGreen : V6_BRAND.scoreRed;
+    // Slight handwritten pen tilt: +3° green, -2.5° red in PDF bottom-up coordinates
+    const rotDeg = isFull ? 3.0 : -2.5;
 
-    // Pale pink callout container
-    page.drawRectangle({
-      x: contentX - 4,
-      y: calloutY,
-      width: calloutWidth,
-      height: calloutH,
-      color: COLOR_FEEDBACK_BG,
-      borderColor: COLOR_FEEDBACK_BORDER,
-      borderWidth: 1
+    let targetPageIdx = en.pageIdx;
+    let bracket: TopDownRect | null = null;
+
+    if (it.bracket_box) {
+      const [x0, y0, x1, y1] = it.bracket_box;
+      bracket = { x0, y0, x1, y1 };
+    } else if (syntheticBrackets.has(en.idx)) {
+      bracket = syntheticBrackets.get(en.idx)!;
+    } else {
+      const nextBrackets = targetPageIdx + 1 < nPages ? pageBrackets[targetPageIdx + 1] : [];
+      const nextPh = targetPageIdx + 1 < nPages ? doc.getPage(targetPageIdx + 1).getSize().height : 842;
+      const found = findQuestionBracket(
+        pageBrackets[targetPageIdx] || [],
+        clamped.max,
+        en.qy,
+        en.nqy,
+        nextBrackets,
+        nextPh
+      );
+      if (found) {
+        bracket = found;
+        targetPageIdx = found.pageIndex;
+      }
+    }
+
+    const page = doc.getPage(targetPageIdx);
+    const { width: pw, height: ph } = page.getSize();
+    const s = pw / V6_BASE_W;
+    const size = (it.score_pt ?? V6_SCORE_PT) * s;
+    const tw = measureWidth(handFont, txt, size, usedHandwrittenFont);
+
+    const stemBoxes: TopDownRect[] = (it.stem_boxes || []).map(([x0, y0, x1, y1]) => ({ x0, y0, x1, y1 }));
+
+    const placement = placeScoreAnnotation({
+      qid: it.qid,
+      pageIndex: targetPageIdx,
+      txt,
+      color: colorHex,
+      size,
+      textWidth: tw,
+      pageWidth: pw,
+      pageHeight: ph,
+      scale: s,
+      zoneTop: en.qy,
+      zoneBottom: en.nqy,
+      bracket,
+      stemBoxes,
+      placedRects: placedByPage[targetPageIdx],
+      hlRects: hlByPage[targetPageIdx],
+      printedWords: pageWords[targetPageIdx] || [],
+      manualPos: it.score_pos,
     });
 
-    // Header in callout: "EXAMINER FEEDBACK [-X Marks]"
-    page.drawText(safePdfText(`FEEDBACK: -${marksLost} Mark${marksLost > 1 ? "s" : ""}`), {
-      x: contentX + 4,
-      y: calloutY + calloutH - 12,
-      size: 7.5,
-      font: fontBold,
-      color: rgb(190 / 255, 18 / 255, 60 / 255)
-    });
-
-    page.drawText(safePdfText(`Issue: ${issueText.slice(0, 85)}`), {
-      x: contentX + 4,
-      y: calloutY + calloutH - 24,
-      size: 7.5,
-      font: fontRegular,
-      color: COLOR_EXAMINER_TEXT
-    });
-
-    page.drawText(safePdfText(`Required: ${requiredText.slice(0, 85)}`), {
-      x: contentX + 4,
-      y: calloutY + calloutH - 35,
-      size: 7.5,
-      font: fontRegular,
-      color: rgb(30 / 255, 41 / 255, 59 / 255)
-    });
-
-    page.drawText(safePdfText(`Model: ${wordingText.slice(0, 85)}`), {
-      x: contentX + 4,
-      y: calloutY + calloutH - 46,
-      size: 7,
-      font: fontBold,
-      color: rgb(21 / 255, 128 / 255, 61 / 255)
-    });
-
-    curY = calloutY - 12;
-  } else {
-    curY -= 6;
+    drawHandScore(page, ph, placement.x, placement.yMid, txt, size, colorHex, rotDeg, handFont, usedHandwrittenFont);
+    placedByPage[targetPageIdx].push(placement.bbox);
+    scoreReports.push(placement.report);
   }
 
-  // Divider line
-  page.drawLine({
-    start: { x: contentX, y: curY },
-    end: { x: contentX + contentWidth, y: curY },
-    thickness: 0.5,
-    color: COLOR_SEPARATOR
+  // =========================================================================
+  // LAYER 3: HANDWRITTEN FEEDBACK CARDS (LOST-MARK ITEMS ONLY, BLANK SPACE ONLY)
+  // =========================================================================
+  const overflowCards: Array<{ item: V6AnnotationItem; tag: string; isErr: boolean }> = [];
+
+  for (const en of enriched) {
+    const it = en.item;
+    const iss = String(it.issue || "").trim();
+    const cor = String(it.correction || "").trim();
+    const tip = String(it.tip || "").trim();
+    if (!iss && !cor && !tip) continue;
+
+    const lost = it.awarded != null && it.max != null ? Math.max(0, it.max - it.awarded) : 0;
+    const isErr = Boolean(iss) || (lost > 1e-6 && Boolean(cor));
+    const unit = Math.abs(lost - 1) < 1e-6 ? "mark" : "marks";
+    const tag = isErr && lost > 1e-6 ? `[Q${it.qid}] - -${formatNum(lost)} ${unit}` : `[Q${it.qid}]`;
+
+    const page = doc.getPage(en.pageIdx);
+    const { width: pw, height: ph } = page.getSize();
+    const s = pw / V6_BASE_W;
+    const maxW = Math.max(200 * s, pw - 96 * s);
+    const cw = it.card_rect?.[2] ?? Math.min(maxW, maxW * 0.72);
+    const layout = buildFeedbackCardLayout(handFont, usedHandwrittenFont, cw, s, {
+      tag,
+      issue: iss,
+      correction: cor,
+      tip,
+      isErr,
+    });
+
+    let chosen: TopDownRect | null = null;
+    if (it.card_rect) {
+      const [ox, oy] = it.card_rect;
+      chosen = { x0: ox, y0: oy, x1: ox + cw, y1: oy + layout.height };
+    } else {
+      chosen = placeFeedbackCardRect({
+        cardWidth: cw,
+        cardHeight: layout.height,
+        anchorY: en.ay + 6 * s,
+        zoneTop: en.qy,
+        zoneBottom: en.nqy,
+        pageWidth: pw,
+        pageHeight: ph,
+        scale: s,
+        placedRects: placedByPage[en.pageIdx],
+        hlRects: hlByPage[en.pageIdx],
+        printedWords: pageWords[en.pageIdx] || [],
+      });
+    }
+
+    if (chosen) {
+      drawFeedbackCard(page, ph, chosen, layout.blocks, s, isErr, handFont, usedHandwrittenFont);
+      placedByPage[en.pageIdx].push(chosen);
+    } else {
+      // Never overlap printed text or student writing on crowded scans: collect onto a clean notes sheet
+      overflowCards.push({ item: it, tag, isErr });
+    }
+  }
+
+  // Render any cards that couldn't fit on crowded scanned pages onto a clean blank feedback page (zero collisions!)
+  if (overflowCards.length > 0) {
+    let notesPage = doc.addPage([595.28, 841.89]);
+    let notesPageIdx = doc.getPageCount() - 1;
+    placedByPage.push([]);
+    hlByPage.push([]);
+    let curY = 42;
+    const cw = 490;
+
+    for (const oc of overflowCards) {
+      const layout = buildFeedbackCardLayout(handFont, usedHandwrittenFont, cw, 1.0, {
+        tag: oc.tag,
+        issue: String(oc.item.issue || "").trim(),
+        correction: String(oc.item.correction || "").trim(),
+        tip: String(oc.item.tip || "").trim(),
+        isErr: oc.isErr,
+      });
+
+      if (curY + layout.height > 800) {
+        notesPage = doc.addPage([595.28, 841.89]);
+        notesPageIdx = doc.getPageCount() - 1;
+        placedByPage.push([]);
+        hlByPage.push([]);
+        curY = 42;
+      }
+
+      const rect: TopDownRect = { x0: 48, y0: curY, x1: 48 + cw, y1: curY + layout.height };
+      drawFeedbackCard(notesPage, 841.89, rect, layout.blocks, 1.0, oc.isErr, handFont, usedHandwrittenFont);
+      placedByPage[notesPageIdx].push(rect);
+      curY += layout.height + 14;
+    }
+  }
+
+  // =========================================================================
+  // LAYER 4: BIG 19 PT PAGE-1 TOTAL BOX (TOP-RIGHT OF PAGE 1 — TOTAL ONLY!)
+  // =========================================================================
+  const finalTotAw = hasAnyScored ? totAw : Number(options.totalAwarded || 0);
+  const finalTotMax = hasAnyScored ? totMax : Number(options.totalMax || 0);
+
+  if (options.scoreBox !== false && finalTotMax > 0 && nPages > 0) {
+    const page0 = doc.getPage(0);
+    const { width: pw0, height: ph0 } = page0.getSize();
+    const s0 = pw0 / V6_BASE_W;
+    const f1 = V6_TOTAL_PT * s0;
+    const totTxt = `Total:  ${formatNum(finalTotAw)}/${formatNum(finalTotMax)}`;
+    const tw0 = measureWidth(handFont, totTxt, f1, usedHandwrittenFont);
+    const bw = Math.min(tw0 + 22 * s0, pw0 - 16 * s0);
+    const bh = f1 * 1.83;
+
+    const totRect = placePageOneTotalBoxRect({
+      boxWidth: bw,
+      boxHeight: bh,
+      pageWidth: pw0,
+      pageHeight: ph0,
+      scale: s0,
+      placedRects: placedByPage[0],
+      hlRects: hlByPage[0],
+      printedWords: pageWords[0] || [],
+      manualRect: options.totalBoxRect,
+    });
+
+    drawRoundedRect(page0, ph0, totRect, {
+      fillHex: V6_BRAND.totFill,
+      fillOpacity: 0.97,
+      borderHex: V6_BRAND.totBorder,
+      borderWidth: 1.2 * s0,
+    });
+
+    const textX = totRect.x0 + (totRect.x1 - totRect.x0 - tw0) / 2;
+    const textBaselineTopDown = totRect.y0 + bh / 2 + f1 * 0.32;
+    page0.drawText(usedHandwrittenFont ? sanitizeHandText(totTxt) : winSafeText(totTxt), {
+      x: textX,
+      y: toPdfY(ph0, textBaselineTopDown),
+      size: f1,
+      font: handFont,
+      color: rgbHex(V6_BRAND.ink),
+    });
+
+    placedByPage[0].push(totRect);
+  }
+
+  // =========================================================================
+  // SELF-VERIFYING QA AUDIT (Exam Annotation Skill v6 §7)
+  // =========================================================================
+  const qa = runV6QaAudit({
+    placedByPage,
+    hlByPage,
+    scoreReports,
+    totalAwarded: finalTotAw,
+    totalMax: finalTotMax,
+    usedHandwrittenFont,
   });
 
-  return curY - 14;
+  doc.setTitle(`${paperName} — Marked paper`);
+  doc.setSubject("Marked exam paper");
+
+  const pdfBytes = await doc.save();
+  return { pdfBytes, qa };
 }
 
-/**
- * Triggers a download of the annotated PDF directly in the browser.
- */
-export function downloadPdfBlob(pdfBytes: Uint8Array, fileName: string = "Engez_Examiner_Annotated_Script.pdf") {
+/** Backwards-compatible wrapper returning raw Uint8Array PDF bytes. */
+export async function generateAnnotatedExamPdf(options: ExaminerPdfOptions): Promise<Uint8Array> {
+  const { pdfBytes } = await generateExamAnnotationV6Pdf(options);
+  return pdfBytes;
+}
+
+function decodeBase64(b64: string): Uint8Array {
+  if (typeof Buffer !== "undefined") {
+    return new Uint8Array(Buffer.from(b64, "base64"));
+  }
+  const binary = atob(b64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+/** Triggers a download of the annotated PDF directly in the browser. */
+export function downloadPdfBlob(pdfBytes: Uint8Array, fileName = "Exam_ANNOTATED.pdf") {
   if (typeof window === "undefined") return;
   const blob = new Blob([pdfBytes], { type: "application/pdf" });
   const url = URL.createObjectURL(blob);

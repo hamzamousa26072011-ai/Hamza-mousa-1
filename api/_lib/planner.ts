@@ -1,4 +1,5 @@
 import { readDuration } from "../../src/lib/duration";
+import { askNvidia, resolveNvidiaApiKey } from "./nvidia";
 
 // Shared helpers for the Daily Planner endpoints (plan-tasks, planner-chat).
 // They run inside the Cloudflare Worker, so they only use fetch and plain JS.
@@ -113,7 +114,7 @@ export function localCoachReply(lastUserText: string): string {
   return "Pick the task that needs the most thinking and do it first, while your focus is fresh. Give it one block of 45 to 60 minutes, then move to lighter review work.";
 }
 
-/** Calls DeepSeek chat completions. Returns the message text, or null when it cannot answer. */
+/** Calls NVIDIA NIM (nvidea secret) first, then DeepSeek chat completions as fallback. Returns the message text, or null when it cannot answer. */
 export async function askDeepSeek(opts: {
   key: string;
   messages: { role: "system" | "user" | "assistant"; content: string }[];
@@ -122,6 +123,21 @@ export async function askDeepSeek(opts: {
   timeoutMs?: number;
   temperature?: number;
 }): Promise<string | null> {
+  // 1. Primary: NVIDIA NIM via server-side `nvidea` secret
+  const nvidiaKey = resolveNvidiaApiKey();
+  if (nvidiaKey) {
+    const nv = await askNvidia({
+      key: nvidiaKey,
+      messages: opts.messages,
+      json: opts.json,
+      maxTokens: opts.maxTokens,
+      timeoutMs: opts.timeoutMs ?? 15000,
+      temperature: opts.temperature,
+    });
+    if (nv?.text) return nv.text;
+  }
+
+  // 2. Fallback: DeepSeek API if a DeepSeek key is present
   if (!opts.key) return null;
   try {
     const response = await fetch("https://api.deepseek.com/chat/completions", {

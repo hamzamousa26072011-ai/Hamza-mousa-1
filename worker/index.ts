@@ -67,6 +67,10 @@ export default {
     }
 
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+      const workerKey = env?.nvidea || env?.NVIDEA || env?.NVIDIA_API_KEY;
+      if (typeof workerKey === "string" && workerKey.trim()) {
+        (globalThis as any).__ENGEZ_NVIDEA_KEY = workerKey.trim();
+      }
       return runVercelHandler(pickHandler(url.pathname), request, ctx, API_NO_CACHE);
     }
 

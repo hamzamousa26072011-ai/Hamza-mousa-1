@@ -1,26 +1,35 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Mic, MicOff, Sparkles, GraduationCap, Upload, FileText } from "lucide-react";
+import { Mic, MicOff, Sparkles, Upload, FileText, Download, Check, Copy } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import Tesseract from "tesseract.js";
 import { PastPaper } from "../types";
 import { loadPdfJs } from "../utils/pdfRenderer";
+import {
+  downloadPdfBlob,
+  generateExamAnnotationV6Pdf,
+  type PdfPageLayout,
+  type PdfWordBox,
+  type V6AnnotationItem,
+  type V6QaSummary,
+} from "../utils/examinerPdfAnnotator";
+import { buildV6ChatReport, clampMark } from "../utils/examAnnotationV6Layout";
 import PageHeader from "./ui/PageHeader";
 
 try {
   if (pdfjsLib?.GlobalWorkerOptions) {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl || "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
   }
 } catch {}
 
-/* ================= CONFIG: Server-Side AI Tutor & Examiner Models ================= */
+/* ================= CONFIG: Server-Side NVIDIA NIM Tutor & Examiner ================= */
 const CONFIG = {
-  chat: { model: "gpt-4o-mini", maxTokens: 4096 }, // fast chatbot replies
-  grade: { model: "gpt-4o", maxTokens: 16000 }, // marking (most accurate)
-  gradeFallback: { model: "gpt-4o-mini", maxTokens: 16000 }, // used automatically if the line above fails
-  ocr: { mode: "vision", model: "gpt-4o-mini", maxTokens: 4096 } // reads handwriting from scans
+  chat: { model: "", maxTokens: 4096 }, // server routes via NVIDIA NIM (`nvidea` secret)
+  grade: { model: "", maxTokens: 8192 }, // strict Exam Annotation Skill v6 marking
+  gradeFallback: { model: "", maxTokens: 8192 },
+  ocr: { mode: "vision", model: "", maxTokens: 4096 } // reads handwriting from scans via vision model
 };
-/* ================================================================================== */
+/* =================================================================================== */
 
 /* ---------- text cleaning: removes $ signs, LaTeX and markdown symbols ---------- */
 const sup: Record<string, string> = { "2": "²", "3": "³" };
@@ -303,21 +312,20 @@ const CHAT_SYS =
 const OCR_SYS =
   "You are a meticulous OCR engine for exam papers, both handwritten and printed. Transcribe EVERY word, number, symbol, label and table on the page exactly as written, in reading order, keeping question numbers and line breaks. Do not fix spelling, grammar or maths, and do not answer or comment. Write crossed-out text as [crossed out: ...], unreadable text as [illegible], diagrams as [diagram: short description], and tables as rows separated by ' | '. Write maths in plain text (x^2, 3/4), never LaTeX. Output only the transcription.";
 
-const GRADE_SYS = `You are a strict, meticulous, impartial examiner. You receive a MARK SCHEME and the transcription of a student's answers (OCR, so minor transcription noise is possible). Mark every question.
-Rules:
-- Use ONLY the mark scheme. Award marks point by point exactly as it specifies, respecting "accept", "do not accept", alternative answers and error-carried-forward rules. Never award a mark the student's words do not earn, and never invent text the student did not write.
-- If the mark scheme gives no marks for a question, infer them from brackets or the structure. Mark sub-parts separately (1a, 1b...). Include every question in the mark scheme, even unanswered ones (awarded 0).
-- If the transcription is [illegible] where an answer should be, mark what is readable and say so in the issue.
+const GRADE_SYS = `You are a strict, meticulous, impartial human-hand examiner following Exam-Annotation-Skill-v6. You receive a MARK SCHEME and the transcription of a student's answers (marked with [filename, page N] headers). Mark every question.
+Rules (The Mark Scheme Is Law):
+- Use ONLY the mark scheme. Award marks point by point exactly as it specifies, respecting "accept", "do not accept", alternative answers and error-carried-forward (ECF) rules. Never award a mark the student's words do not earn, never exceed the MS maximum, and never invent text the student did not write.
+- Include every question and sub-part (1a, 1b, 2(a)(i)...) in the mark scheme, even unanswered ones (awarded 0).
+- MCQ: exact letter (or exact written content when the MS says so). Numbers: value AND unit/precision the MS requires. "Any n of": 1 mark per valid distinct point capped at n. Own-words: credit semantic match to an MS point, never vague association. Level bands: award the band the answer actually sits in, never round up.
+- Never deduct for anything the MS does not state. If the transcription is [illegible], mark what is readable and mention it in issue.
+- Record "page" (1-based page number where the question appears in the student script) and "anchor" (first 3-6 printed words of that question stem) so the Exam Annotation Skill v6 PDF annotator can place 22pt handwritten marks beside the printed [n] box and Multiply-blend highlights directly over the student's writing.
 - student_answer must quote the student's transcribed answer faithfully (or "No answer found").
-- correct_answer is the full correct answer according to the mark scheme.
+- correct_answer is the concise, exam-accurate model answer with units (drawn inside the green model-answer box on the annotated PDF).
 - points lists each mark scheme point with earned true/false.
-- Marks come from the mark scheme or marks the user typed, never from your own view of how good an answer is. Parse the scheme first into parts with their maximum marks and credit points (including accept/allow lists, alternatives, own-words and level-band descriptors, ECF).
-- MCQ: the exact letter, or the exact content when the scheme says so; a right idea with the wrong letter earns nothing for that point. Numbers: the value AND the unit or precision the scheme requires; no unit where one is demanded means no mark. "Any n of": one mark per valid distinct point, capped at n; paraphrases of the same point count once. Own-words answers: credit meaning that matches a scheme point, never vague association. Level bands: award the band the answer sits in, never round up. ECF only when the scheme allows it.
-- Never award more than the maximum for a part, never credit a point the scheme does not list, never deduct for anything the scheme does not state (spelling and grammar only when it says so). Where the scheme is ambiguous, take its plainest reading and say so in tip.
-- mistakes lists only real errors, at most 35 words each: issue = why the marks were lost, phrased against the scheme point; fix = the short, exam-accurate model answer with units; tip = a one-line examiner tip or next step (optional). Empty array if full marks.
+- mistakes lists only real errors for lost-mark parts (empty array [] when full marks), at most 35 words each: issue = why marks were lost phrased against the MS point; fix = short exam-accurate model answer with units; tip = concise one-line examiner tip.
 - Write plain text only: no LaTeX, no dollar signs, no markdown symbols. Maths as plain text (x^2, 3/4).
 Return JSON only in exactly this shape:
-{"overall_feedback":"2-3 sentence summary","questions":[{"id":"1a","question":"short question text","max_marks":2,"awarded":1,"student_answer":"","correct_answer":"","points":[{"text":"","earned":true}],"mistakes":[{"issue":"","fix":"","tip":""}]}]}`;
+{"overall_feedback":"2 sentence total-focused summary without grades or percentages","questions":[{"id":"1a","page":1,"anchor":"first few printed words of question","question":"short question text","max_marks":2,"awarded":1,"student_answer":"","correct_answer":"","points":[{"text":"","earned":true}],"mistakes":[{"issue":"","fix":"","tip":""}]}]}`;
 
 const layerText = (tc: any): string => {
   let y: number | null = null;
@@ -349,9 +357,52 @@ const shrink = async (f: File): Promise<string> => {
   return jpg(c);
 };
 
-async function toPages(f: File): Promise<{ img: string; hint: string }[]> {
+interface RenderedPageData {
+  img: string;
+  hint: string;
+  layout?: PdfPageLayout;
+}
+
+function extractPageWordBoxes(tc: any, pageWidth: number, pageHeight: number, pageNumber: number): PdfPageLayout {
+  const words: PdfWordBox[] = [];
+  for (const it of tc?.items || []) {
+    const str = String(it?.str || "").trim();
+    if (!str || !Array.isArray(it?.transform)) continue;
+    const tx = Number(it.transform[4]) || 0;
+    const ty = Number(it.transform[5]) || 0;
+    const h = Math.max(6, Math.abs(Number(it.height) || Number(it.transform[3]) || 10));
+    const w = Math.max(4, Number(it.width) || str.length * h * 0.5);
+    const y0 = Math.max(0, pageHeight - ty - h);
+    const y1 = Math.min(pageHeight, pageHeight - ty + 1.5);
+    // Split multi-word text items proportionally so `[n]` brackets and individual words resolve accurately
+    const parts = str.split(/\s+/).filter(Boolean);
+    if (parts.length <= 1) {
+      words.push({ text: str, x0: tx, y0, x1: tx + w, y1 });
+    } else {
+      const totalChars = Math.max(1, str.length);
+      let cursor = 0;
+      for (const part of parts) {
+        const idx = str.indexOf(part, cursor);
+        const startRatio = (idx >= 0 ? idx : cursor) / totalChars;
+        const endRatio = ((idx >= 0 ? idx : cursor) + part.length) / totalChars;
+        words.push({
+          text: part,
+          x0: tx + w * startRatio,
+          y0,
+          x1: tx + w * endRatio,
+          y1,
+        });
+        cursor = (idx >= 0 ? idx : cursor) + part.length;
+      }
+    }
+  }
+  return { pageNumber, width: pageWidth, height: pageHeight, words };
+}
+
+async function toPages(f: File): Promise<{ pages: RenderedPageData[]; rawPdfBytes?: Uint8Array }> {
   if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
     const rawBuffer = await f.arrayBuffer();
+    const rawPdfBytes = new Uint8Array(rawBuffer.slice(0));
     let pdf: any = null;
     try {
       const cdnPdfJs = await loadPdfJs();
@@ -380,10 +431,10 @@ async function toPages(f: File): Promise<{ img: string; hint: string }[]> {
         ctx.font = "18px sans-serif";
         ctx.fillText("Document loaded for AI Examiner evaluation.", 60, 150);
       }
-      return [{ img: jpg(c), hint: `Exam Document: ${f.name}` }];
+      return { pages: [{ img: jpg(c), hint: `Exam Document: ${f.name}` }], rawPdfBytes };
     }
 
-    const out: { img: string; hint: string }[] = [];
+    const out: RenderedPageData[] = [];
     for (let i = 1; i <= Math.min(pdf.numPages, 30); i++) {
       try {
         const pg = await pdf.getPage(i);
@@ -397,12 +448,16 @@ async function toPages(f: File): Promise<{ img: string; hint: string }[]> {
           await pg.render({ canvasContext: ctx, viewport: vp } as any).promise;
         }
         const tc = await pg.getTextContent();
-        out.push({ img: jpg(c), hint: layerText(tc) });
+        const layout = extractPageWordBoxes(tc, v0.width, v0.height, i);
+        out.push({ img: jpg(c), hint: layerText(tc), layout });
       } catch (pageErr) {
         console.warn(`[PDF RENDERER] Page ${i} render warning:`, pageErr);
       }
     }
-    return out.length > 0 ? out : [{ img: "", hint: `Exam Document: ${f.name}` }];
+    return {
+      pages: out.length > 0 ? out : [{ img: "", hint: `Exam Document: ${f.name}` }],
+      rawPdfBytes,
+    };
   }
   const bmp = await createImageBitmap(f);
   const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
@@ -415,7 +470,7 @@ async function toPages(f: File): Promise<{ img: string; hint: string }[]> {
     x.fillRect(0, 0, c.width, c.height);
     x.drawImage(bmp, 0, 0, c.width, c.height);
   }
-  return [{ img: jpg(c), hint: "" }];
+  return { pages: [{ img: jpg(c), hint: "" }] };
 }
 
 let tesseractWorker: any = null;
@@ -546,7 +601,14 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
   const [gradingResult, setGradingResult] = useState<{
     report: any;
     extractedTexts: { a: string; m: string };
+    paperName: string;
+    originalPdfBytes?: Uint8Array;
+    originalImages?: string[];
+    pageLayouts?: PdfPageLayout[];
   } | null>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [lastPdfQa, setLastPdfQa] = useState<V6QaSummary | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [animatedPct, setAnimatedPct] = useState(0);
   const [strokeOffset, setStrokeOffset] = useState(326.7);
 
@@ -837,15 +899,33 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
         }
       }
 
-      const jobs: { k: "a" | "m"; p: { img: string; hint: string }; l: string }[] = [];
+      const jobs: { k: "a" | "m"; p: RenderedPageData; l: string }[] = [];
+      let primaryPdfBytes: Uint8Array | undefined;
+      const answerPageLayouts: PdfPageLayout[] = [];
+      const answerPageImages: string[] = [];
+      let answerPageOffset = 0;
+
       for (const f of answerFiles) {
         setProgressInfo({ text: "Preparing " + f.name, pct: 3 });
-        const pages = await toPages(f);
-        pages.forEach((p, i) => jobs.push({ k: "a", p, l: `${f.name}, page ${i + 1}` }));
+        const { pages, rawPdfBytes } = await toPages(f);
+        if (!primaryPdfBytes && rawPdfBytes) {
+          primaryPdfBytes = rawPdfBytes;
+        }
+        pages.forEach((p, i) => {
+          const pageNum = answerPageOffset + i + 1;
+          if (p.layout) {
+            answerPageLayouts.push({ ...p.layout, pageNumber: pageNum });
+          }
+          if (p.img) {
+            answerPageImages.push(`data:image/jpeg;base64,${p.img}`);
+          }
+          jobs.push({ k: "a", p, l: `${f.name}, page ${pageNum}` });
+        });
+        answerPageOffset += pages.length;
       }
       for (const f of markSchemeFiles) {
         setProgressInfo({ text: "Preparing " + f.name, pct: 4 });
-        const pages = await toPages(f);
+        const { pages } = await toPages(f);
         pages.forEach((p, i) => jobs.push({ k: "m", p, l: `${f.name}, page ${i + 1}` }));
       }
 
@@ -872,7 +952,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
 
       const ctx = `MARK SCHEME:\n${T.m}\n\nSTUDENT ANSWERS:\n${T.a}`;
       setProgressInfo({
-        text: "Marking against the mark scheme (can take a minute or two)",
+        text: "Marking strictly against the mark scheme (Exam Annotation v6)",
         pct: 70
       });
 
@@ -884,7 +964,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
         })
       );
 
-      setProgressInfo({ text: "Double-checking every mark", pct: 88 });
+      setProgressInfo({ text: "Double-checking every mark against the mark scheme", pct: 88 });
       let final = draft;
       try {
         final = parseJsonResult(
@@ -898,7 +978,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
                   ctx +
                   "\n\nDRAFT MARKING:\n" +
                   JSON.stringify(draft) +
-                  "\n\nAudit this draft strictly. For each question re-check the student's answer against every mark scheme point, fix wrong marks, wrong quotes and missing questions, then return the corrected full JSON only."
+                  "\n\nAudit this draft strictly. For each question re-check the student's answer against every mark scheme point, fix wrong marks, wrong quotes, page numbers, anchors, and missing questions, then return the corrected full JSON only."
               }
             ]
           })
@@ -912,8 +992,17 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
         throw new Error("No questions could be marked. Check the mark scheme and answer scans.");
       }
 
+      const paperName = (answerFiles[0]?.name || "Marked_Paper").replace(/\.[^.]+$/, "");
+      setLastPdfQa(null);
       setProgressInfo({ text: "Done", pct: 100 });
-      setGradingResult({ report: final, extractedTexts: T });
+      setGradingResult({
+        report: final,
+        extractedTexts: T,
+        paperName,
+        originalPdfBytes: primaryPdfBytes,
+        originalImages: primaryPdfBytes ? undefined : answerPageImages,
+        pageLayouts: answerPageLayouts.length > 0 ? answerPageLayouts : undefined,
+      });
     } catch (e: any) {
       console.error(e);
       setPaperError(e?.message || "Something went wrong while checking the paper. Try again.");
@@ -921,6 +1010,71 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
     } finally {
       setIsCheckingPaper(false);
     }
+  };
+
+  // Generate and download the Exam-Annotation-Skill-v6 annotated PDF (no email, PDF is the deliverable)
+  const handleDownloadAnnotatedPdf = async () => {
+    if (!gradingResult || isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const v6Items: V6AnnotationItem[] = (gradingResult.report.questions || []).map((q: any) => {
+        const clamped = clampMark(Number(q.awarded) || 0, Number(q.max_marks) || 0);
+        const lost = clamped.max - clamped.awarded;
+        const firstMistake = Array.isArray(q.mistakes) && q.mistakes.length > 0 ? q.mistakes[0] : null;
+        return {
+          qid: String(q.id || "1").replace(/^Q/i, ""),
+          page: Number(q.page) > 0 ? Number(q.page) : 1,
+          anchor: clean(q.anchor || q.question || "").slice(0, 60),
+          questionText: clean(q.question || ""),
+          studentAnswer: clean(q.student_answer || ""),
+          hl_text: clean(q.student_answer || ""),
+          awarded: clamped.awarded,
+          max: clamped.max,
+          issue: lost > 1e-6 ? clean(firstMistake?.issue || "Missed mark scheme point.") : undefined,
+          correction: lost > 1e-6 ? clean(firstMistake?.fix || q.correct_answer || "") : undefined,
+          tip: lost > 1e-6 && firstMistake?.tip ? clean(firstMistake.tip) : undefined,
+        };
+      });
+
+      const { pdfBytes, qa } = await generateExamAnnotationV6Pdf({
+        paperName: gradingResult.paperName,
+        items: v6Items,
+        originalPdfBytes: gradingResult.originalPdfBytes,
+        originalImages: gradingResult.originalImages,
+        pageLayouts: gradingResult.pageLayouts,
+        scoreBox: true,
+      });
+
+      setLastPdfQa(qa);
+      const safeName = gradingResult.paperName.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60) || "Paper";
+      downloadPdfBlob(pdfBytes, `${safeName}_ANNOTATED.pdf`);
+    } catch (err: any) {
+      setPaperError(err?.message || "Could not build the annotated PDF. Try again.");
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
+  // Copy the v6 §7.3 total-only chat report (Total: a/b + lost-mark lines, no % or grade)
+  const handleCopySummaryReport = async () => {
+    if (!gradingResult) return;
+    const v6Items: V6AnnotationItem[] = (gradingResult.report.questions || []).map((q: any) => {
+      const clamped = clampMark(Number(q.awarded) || 0, Number(q.max_marks) || 0);
+      const firstMistake = Array.isArray(q.mistakes) && q.mistakes.length > 0 ? q.mistakes[0] : null;
+      return {
+        qid: String(q.id || "1").replace(/^Q/i, ""),
+        awarded: clamped.awarded,
+        max: clamped.max,
+        issue: clean(firstMistake?.issue || ""),
+        correction: clean(firstMistake?.fix || q.correct_answer || ""),
+      };
+    });
+    const text = buildV6ChatReport(gradingResult.paperName, v6Items);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2200);
+    } catch {}
   };
 
   // Compute rendered report metrics if gradingResult is present
@@ -2023,6 +2177,30 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
                     <span>{renderedMetrics.cnt("ok")} full marks</span>
                     <span>{renderedMetrics.cnt("mid")} partial</span>
                     <span>{renderedMetrics.cnt("bad")} no marks</span>
+                  </div>
+                  <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleDownloadAnnotatedPdf}
+                      disabled={isExportingPdf}
+                      className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#0b172a] transition hover:bg-white/90 disabled:opacity-60"
+                    >
+                      <Download size={16} />
+                      <span>{isExportingPdf ? "Preparing annotated PDF..." : "Download annotated PDF"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCopySummaryReport}
+                      className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20"
+                    >
+                      {copiedSummary ? <Check size={15} /> : <Copy size={15} />}
+                      <span>{copiedSummary ? "Copied report" : "Copy summary"}</span>
+                    </button>
+                    {lastPdfQa && (
+                      <span className="text-xs font-medium text-white/80">
+                        Saved · Total: {lastPdfQa.total_awarded}/{lastPdfQa.total_max} · {lastPdfQa.collisions === 0 ? "Zero overlap" : "Checked"}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
