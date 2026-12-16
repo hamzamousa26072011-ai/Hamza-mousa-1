@@ -954,7 +954,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                     aria-selected={active}
                     onClick={() => setActiveSubView(id)}
                     className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] border px-3.5 text-[13px] font-medium transition-colors duration-150 ${
-                      active ? "border-line-strong bg-raised text-ink" : "border-transparent text-ink-3 hover:text-ink-2"
+                      active ? "border-line-strong bg-raised text-ink elevation-control" : "border-transparent text-ink-3 hover:text-ink-2"
                     }`}
                   >
                     <Icon size={14} />

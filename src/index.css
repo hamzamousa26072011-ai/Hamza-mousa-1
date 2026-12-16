@@ -142,20 +142,20 @@ html.theme-dark {
   --info: #5b93c7;
   --info-text: #94c1ea;
   --info-soft: rgb(91 147 199 / 0.15);
-  /* Dark shadow tokens: diffused Engez blue ambient shadows on #020A10 Night Black */
-  --elev-sheen: linear-gradient(180deg, rgb(24 174 234 / 0.06) 0%, transparent 44%, rgb(0 8 18 / 0.22) 100%);
-  --elev-inset: inset 0 2px 5px rgb(0 8 18 / 0.55), inset 0 0 0 1px rgb(24 174 234 / 0.14);
-  --elev-control: inset 0 1px 0 rgb(125 218 255 / 0.16), 0 1px 3px rgb(0 6 14 / 0.65), 0 4px 14px -2px rgb(24 174 234 / 0.28);
-  --elev-subcard: inset 0 1px 0 rgb(125 218 255 / 0.12), 0 2px 6px rgb(0 6 14 / 0.6), 0 8px 20px -6px rgb(24 174 234 / 0.24);
-  --elev-surface: inset 0 1px 0 rgb(125 218 255 / 0.16), 0 2px 8px rgb(0 6 14 / 0.68), 0 10px 28px -8px rgb(24 174 234 / 0.26), 0 20px 48px -16px rgb(14 116 178 / 0.30);
-  --elev-card: inset 0 1px 0 rgb(125 218 255 / 0.20), 0 4px 12px rgb(0 6 14 / 0.72), 0 14px 34px -8px rgb(24 174 234 / 0.34), 0 26px 56px -14px rgb(14 116 178 / 0.34);
-  --elev-hover: inset 0 1px 0 rgb(125 218 255 / 0.24), 0 6px 14px rgb(0 6 14 / 0.75), 0 16px 38px -6px rgb(24 174 234 / 0.42), 0 28px 60px -12px rgb(14 116 178 / 0.38);
-  --elev-popover: inset 0 1px 0 rgb(125 218 255 / 0.20), 0 8px 18px rgb(0 6 14 / 0.78), 0 20px 46px -8px rgb(24 174 234 / 0.36);
-  --elev-modal: inset 0 1px 0 rgb(125 218 255 / 0.22), 0 12px 28px rgb(0 6 14 / 0.84), 0 28px 68px -10px rgb(24 174 234 / 0.40);
-  --elev-fab: inset 0 1px 0 rgb(180 235 255 / 0.28), 0 4px 12px rgb(0 6 14 / 0.72), 0 14px 32px -4px rgb(24 174 234 / 0.44);
-  --elev-nav: 0 1px 0 rgb(24 174 234 / 0.16), 0 10px 28px -8px rgb(24 174 234 / 0.28);
-  --elev-nav-up: 0 -1px 0 rgb(24 174 234 / 0.16), 0 -10px 28px -8px rgb(24 174 234 / 0.28);
-  --elev-focus-ambient: inset 0 1px 0 rgb(125 218 255 / 0.24), 0 4px 14px rgb(0 6 14 / 0.72), 0 0 0 1px rgb(24 174 234 / 0.38), 0 16px 44px -8px rgb(24 174 234 / 0.46);
+  /* Dark shadow tokens: grounded under-tab shadows in the dark tab palette (#0A1722 / #10212F / #172E40) on #020A10 Night Black */
+  --elev-sheen: linear-gradient(180deg, rgb(239 247 250 / 0.045) 0%, transparent 44%, rgb(2 10 16 / 0.28) 100%);
+  --elev-inset: inset 0 2px 5px rgb(0 4 8 / 0.68), inset 0 0 0 1px rgb(239 247 250 / 0.05);
+  --elev-control: inset 0 1px 0 rgb(239 247 250 / 0.09), 0 3px 5px -2px rgb(0 2 5 / 0.96), 0 8px 14px -4px rgb(22 44 62 / 0.92), 0 14px 20px -10px rgb(30 58 80 / 0.68);
+  --elev-subcard: inset 0 1px 0 rgb(239 247 250 / 0.07), 0 4px 6px -2px rgb(0 2 5 / 0.94), 0 10px 18px -6px rgb(22 44 62 / 0.90), 0 16px 24px -12px rgb(30 58 80 / 0.62);
+  --elev-surface: inset 0 1px 0 rgb(239 247 250 / 0.08), 0 5px 8px -3px rgb(0 2 5 / 0.96), 0 14px 22px -7px rgb(22 44 62 / 0.95), 0 24px 34px -15px rgb(30 58 80 / 0.70);
+  --elev-card: inset 0 1px 0 rgb(239 247 250 / 0.10), 0 6px 10px -3px rgb(0 2 5 / 0.96), 0 18px 28px -9px rgb(22 44 62 / 0.96), 0 30px 42px -17px rgb(30 58 80 / 0.74);
+  --elev-hover: inset 0 1px 0 rgb(239 247 250 / 0.12), 0 7px 12px -3px rgb(0 2 5 / 0.98), 0 20px 30px -8px rgb(25 50 70 / 0.98), 0 32px 46px -16px rgb(34 64 88 / 0.78);
+  --elev-popover: inset 0 1px 0 rgb(239 247 250 / 0.10), 0 8px 14px -4px rgb(0 2 5 / 0.96), 0 20px 32px -9px rgb(22 44 62 / 0.96), 0 32px 46px -17px rgb(30 58 80 / 0.72);
+  --elev-modal: inset 0 1px 0 rgb(239 247 250 / 0.11), 0 12px 22px -6px rgb(0 2 5 / 0.98), 0 28px 44px -11px rgb(22 44 62 / 0.98), 0 42px 60px -21px rgb(30 58 80 / 0.76);
+  --elev-fab: inset 0 1px 0 rgb(239 247 250 / 0.15), 0 5px 10px -2px rgb(0 2 5 / 0.95), 0 14px 22px -5px rgb(22 44 62 / 0.94), 0 22px 32px -11px rgb(30 58 80 / 0.70);
+  --elev-nav: 0 1px 0 rgb(239 247 250 / 0.07), 0 10px 18px -10px rgb(22 44 62 / 0.94), 0 18px 26px -16px rgb(30 58 80 / 0.64);
+  --elev-nav-up: 0 -1px 0 rgb(239 247 250 / 0.07), 0 -10px 18px -10px rgb(22 44 62 / 0.92);
+  --elev-focus-ambient: inset 0 1px 0 rgb(239 247 250 / 0.11), 0 6px 12px -3px rgb(0 2 5 / 0.96), 0 18px 30px -9px rgb(22 44 62 / 0.96), 0 30px 44px -17px rgb(30 58 80 / 0.76);
 
   /* Compatibility aliases */
   --sh-xs: var(--elev-control);
@@ -203,20 +203,20 @@ html.theme-light {
   --info: #3b73a8;
   --info-text: #2d5c8a;
   --info-soft: rgb(59 115 168 / 0.11);
-  /* Light shadow tokens: soft diffused azure-blue shadows over #F0E7D6 Cream */
-  --elev-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.55) 0%, transparent 48%, rgb(31 95 158 / 0.03) 100%);
-  --elev-inset: inset 0 2px 4px rgb(31 95 158 / 0.14), inset 0 1px 1px rgb(31 95 158 / 0.08);
-  --elev-control: inset 0 1px 0 rgb(255 255 255 / 0.78), 0 1px 2px rgb(31 95 158 / 0.16), 0 4px 12px -2px rgb(56 130 214 / 0.24);
-  --elev-subcard: inset 0 1px 0 rgb(255 255 255 / 0.75), 0 1px 3px rgb(31 95 158 / 0.14), 0 6px 16px -4px rgb(56 130 214 / 0.22);
-  --elev-surface: inset 0 1px 0 rgb(255 255 255 / 0.85), 0 2px 4px rgb(31 95 158 / 0.13), 0 10px 26px -6px rgb(31 95 158 / 0.24), 0 18px 42px -12px rgb(56 130 214 / 0.22);
-  --elev-card: inset 0 1px 0 rgb(255 255 255 / 0.88), 0 3px 6px rgb(31 95 158 / 0.15), 0 14px 32px -6px rgb(31 95 158 / 0.28), 0 24px 52px -12px rgb(56 130 214 / 0.25);
-  --elev-hover: inset 0 1px 0 rgb(255 255 255 / 0.92), 0 4px 10px rgb(31 95 158 / 0.17), 0 16px 38px -6px rgb(31 95 158 / 0.32), 0 26px 56px -12px rgb(56 130 214 / 0.28);
-  --elev-popover: inset 0 1px 0 rgb(255 255 255 / 0.88), 0 4px 12px rgb(31 95 158 / 0.18), 0 20px 44px -8px rgb(31 95 158 / 0.30);
-  --elev-modal: inset 0 1px 0 rgb(255 255 255 / 0.92), 0 8px 22px rgb(31 95 158 / 0.20), 0 30px 68px -10px rgb(31 95 158 / 0.36);
-  --elev-fab: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 4px 12px rgb(31 95 158 / 0.22), 0 14px 32px -4px rgb(56 130 214 / 0.34);
-  --elev-nav: 0 1px 0 rgb(31 95 158 / 0.14), 0 8px 24px -8px rgb(31 95 158 / 0.24);
-  --elev-nav-up: 0 -1px 0 rgb(31 95 158 / 0.14), 0 -8px 24px -8px rgb(31 95 158 / 0.24);
-  --elev-focus-ambient: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 2px 8px rgb(31 95 158 / 0.16), 0 0 0 1px rgb(31 95 158 / 0.28), 0 16px 38px -6px rgb(56 130 214 / 0.34);
+  /* Light shadow tokens: grounded under-tab shadows in the warm parchment/espresso tab palette over #F0E7D6 Cream */
+  --elev-sheen: linear-gradient(180deg, rgb(255 253 249 / 0.52) 0%, transparent 48%, rgb(122 98 82 / 0.035) 100%);
+  --elev-inset: inset 0 2px 4px rgb(94 69 54 / 0.14), inset 0 1px 1px rgb(59 36 24 / 0.08);
+  --elev-control: inset 0 1px 0 rgb(255 253 249 / 0.88), 0 3px 4px -2px rgb(94 69 54 / 0.24), 0 7px 12px -4px rgb(122 98 82 / 0.30), 0 10px 14px -8px rgb(59 36 24 / 0.20);
+  --elev-subcard: inset 0 1px 0 rgb(255 253 249 / 0.82), 0 3px 5px -2px rgb(94 69 54 / 0.20), 0 9px 16px -6px rgb(122 98 82 / 0.26), 0 14px 20px -12px rgb(59 36 24 / 0.18);
+  --elev-surface: inset 0 1px 0 rgb(255 253 249 / 0.88), 0 4px 6px -3px rgb(94 69 54 / 0.22), 0 12px 20px -8px rgb(122 98 82 / 0.30), 0 22px 30px -16px rgb(59 36 24 / 0.22);
+  --elev-card: inset 0 1px 0 rgb(255 253 249 / 0.90), 0 5px 8px -3px rgb(94 69 54 / 0.24), 0 16px 26px -10px rgb(122 98 82 / 0.34), 0 28px 38px -18px rgb(59 36 24 / 0.24);
+  --elev-hover: inset 0 1px 0 rgb(255 253 249 / 0.94), 0 6px 10px -3px rgb(94 69 54 / 0.26), 0 18px 28px -9px rgb(122 98 82 / 0.38), 0 30px 42px -18px rgb(59 36 24 / 0.26);
+  --elev-popover: inset 0 1px 0 rgb(255 253 249 / 0.90), 0 6px 10px -4px rgb(59 36 24 / 0.22), 0 18px 28px -10px rgb(94 69 54 / 0.30), 0 28px 40px -18px rgb(122 98 82 / 0.24);
+  --elev-modal: inset 0 1px 0 rgb(255 253 249 / 0.92), 0 10px 18px -6px rgb(59 36 24 / 0.24), 0 26px 42px -12px rgb(94 69 54 / 0.34), 0 38px 54px -22px rgb(122 98 82 / 0.24);
+  --elev-fab: inset 0 1px 0 rgb(255 253 249 / 0.62), 0 4px 8px -2px rgb(59 36 24 / 0.24), 0 14px 24px -6px rgb(94 69 54 / 0.32);
+  --elev-nav: 0 1px 0 rgb(94 69 54 / 0.14), 0 10px 18px -10px rgb(94 69 54 / 0.28), 0 16px 24px -16px rgb(122 98 82 / 0.24);
+  --elev-nav-up: 0 -1px 0 rgb(94 69 54 / 0.14), 0 -10px 18px -10px rgb(94 69 54 / 0.26);
+  --elev-focus-ambient: inset 0 1px 0 rgb(255 253 249 / 0.92), 0 5px 8px -3px rgb(94 69 54 / 0.24), 0 16px 26px -10px rgb(122 98 82 / 0.34), 0 28px 40px -18px rgb(59 36 24 / 0.24);
 
   /* Compatibility aliases */
   --sh-xs: var(--elev-control);
@@ -225,7 +225,7 @@ html.theme-light {
   --sh-lg: var(--elev-modal);
   --sh-pop: var(--elev-popover);
   --sh-hover: var(--elev-hover);
-  --scrim: rgb(16 42 74 / 0.42);
+  --scrim: rgb(36 24 16 / 0.44);
 }
 
 :root {
