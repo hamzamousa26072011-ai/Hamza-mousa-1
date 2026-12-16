@@ -1,4 +1,4 @@
-import { askNvidia, resolveNvidiaApiKey, streamNvidia } from "../_lib/nvidia";
+import { askNvidia, hasNvidiaImages, resolveNvidiaApiKey, streamNvidia } from "../_lib/nvidia";
 
 function getGeminiKey(): string {
   const k = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.API_KEY || "";
@@ -77,10 +77,12 @@ export default async function handler(req: any, res: any) {
     } = body;
 
     if (typeof system === "string" && system.includes("Reply with OK")) {
-      return res.status(200).json({
-        text: "OK",
-        provider: resolveNvidiaApiKey() ? "nvidia" : "engez-examiner",
-      });
+      // Real ping, so the app only says "ready" when NVIDIA actually answers.
+      const ping = resolveNvidiaApiKey()
+        ? await askNvidia({ system, messages, maxTokens: 256, timeoutMs: 30000, totalMs: 45000 })
+        : null;
+      if (ping?.text) return res.status(200).json({ text: "OK", provider: "nvidia", model: ping.model });
+      return res.status(503).json({ error: "The AI marker is not answering right now." });
     }
 
     // 1. Primary: NVIDIA NIM API via server-side `nvidea` secret
@@ -119,7 +121,8 @@ export default async function handler(req: any, res: any) {
           json: !!json,
           maxTokens,
           temperature: json ? 0.1 : 0.5,
-          timeoutMs: 35000,
+          timeoutMs: json ? 55000 : 45000,
+          totalMs: json ? 115000 : 70000,
         });
         if (nvRes?.text) {
           return res.status(200).json({ text: nvRes.text, provider: "nvidia", model: nvRes.model });
@@ -129,7 +132,8 @@ export default async function handler(req: any, res: any) {
 
     // 2. Secondary fallback: Gemini API if configured
     const geminiKey = getGeminiKey();
-    if (geminiKey) {
+    // Gemini here is text-only, so it cannot stand in when the request carries page images.
+    if (geminiKey && !hasNvidiaImages(messages)) {
       try {
         const geminiContents = (Array.isArray(messages) ? messages : []).map((m: any) => ({
           role: m.role === "assistant" || m.role === "model" ? "model" : "user",
@@ -171,6 +175,11 @@ export default async function handler(req: any, res: any) {
       }
     }
 
+    // Marking must never be invented: when no model answered, say so instead of returning canned text.
+    if (json) {
+      return res.status(503).json({ error: "The AI marker did not answer in time. Please try again." });
+    }
+
     // 3. Autonomous Academic Tutor Engine
     const answer = buildAutonomousAnswer(system, messages);
     if (stream) {
@@ -189,6 +198,7 @@ export default async function handler(req: any, res: any) {
 
     return res.status(200).json({ text: answer, provider: "engez-autonomous" });
   } catch {
+    if (req.body?.json) return res.status(503).json({ error: "The AI marker hit an error. Please try again." });
     const safeAnswer = buildAutonomousAnswer("", req.body?.messages || []);
     return res.status(200).json({ text: safeAnswer, provider: "engez-autonomous" });
   }

@@ -1,35 +1,29 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Mic, MicOff, Sparkles, Upload, FileText, Download, Check, Copy } from "lucide-react";
+import { Mic, MicOff, Sparkles, GraduationCap, Upload, FileText, Download } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import Tesseract from "tesseract.js";
 import { PastPaper } from "../types";
-import { loadPdfJs } from "../utils/pdfRenderer";
-import {
-  downloadPdfBlob,
-  generateExamAnnotationV6Pdf,
-  type PdfPageLayout,
-  type PdfWordBox,
-  type V6AnnotationItem,
-  type V6QaSummary,
-} from "../utils/examinerPdfAnnotator";
-import { buildV6ChatReport, clampMark } from "../utils/examAnnotationV6Layout";
 import PageHeader from "./ui/PageHeader";
+import gochiFontUrl from "@fontsource/gochi-hand/files/gochi-hand-latin-400-normal.woff?url";
+import { analyseCanvas, textLayerBoxes, userMatrix, type PageGeom, type Rect } from "../lib/paperGeometry";
+import type { LayoutPart, Source } from "../lib/paperAnnotator";
 
 try {
   if (pdfjsLib?.GlobalWorkerOptions) {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl || "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl; // the worker that ships with this pdf.js version
   }
 } catch {}
 
-/* ================= CONFIG: Server-Side NVIDIA NIM Tutor & Examiner ================= */
+/* ================= CONFIG: Server-Side AI Tutor & Examiner Models ================= */
+// The server picks the NVIDIA model; these names only label the job.
 const CONFIG = {
-  chat: { model: "", maxTokens: 4096 }, // server routes via NVIDIA NIM (`nvidea` secret)
-  grade: { model: "", maxTokens: 8192 }, // strict Exam Annotation Skill v6 marking
-  gradeFallback: { model: "", maxTokens: 8192 },
-  ocr: { mode: "vision", model: "", maxTokens: 4096 } // reads handwriting from scans via vision model
+  chat: { model: "nvidia-chat", maxTokens: 4096 }, // tutor replies
+  grade: { model: "nvidia-marking", maxTokens: 8192 }, // marking against the mark scheme
+  gradeFallback: null as null | { model: string; maxTokens: number },
+  ocr: { mode: "vision", model: "nvidia-vision", maxTokens: 4096 } // reads handwriting from scans
 };
-/* =================================================================================== */
+/* ================================================================================== */
 
 /* ---------- text cleaning: removes $ signs, LaTeX and markdown symbols ---------- */
 const sup: Record<string, string> = { "2": "²", "3": "³" };
@@ -312,20 +306,28 @@ const CHAT_SYS =
 const OCR_SYS =
   "You are a meticulous OCR engine for exam papers, both handwritten and printed. Transcribe EVERY word, number, symbol, label and table on the page exactly as written, in reading order, keeping question numbers and line breaks. Do not fix spelling, grammar or maths, and do not answer or comment. Write crossed-out text as [crossed out: ...], unreadable text as [illegible], diagrams as [diagram: short description], and tables as rows separated by ' | '. Write maths in plain text (x^2, 3/4), never LaTeX. Output only the transcription.";
 
-const GRADE_SYS = `You are a strict, meticulous, impartial human-hand examiner following Exam-Annotation-Skill-v6. You receive a MARK SCHEME and the transcription of a student's answers (marked with [filename, page N] headers). Mark every question.
-Rules (The Mark Scheme Is Law):
-- Use ONLY the mark scheme. Award marks point by point exactly as it specifies, respecting "accept", "do not accept", alternative answers and error-carried-forward (ECF) rules. Never award a mark the student's words do not earn, never exceed the MS maximum, and never invent text the student did not write.
-- Include every question and sub-part (1a, 1b, 2(a)(i)...) in the mark scheme, even unanswered ones (awarded 0).
-- MCQ: exact letter (or exact written content when the MS says so). Numbers: value AND unit/precision the MS requires. "Any n of": 1 mark per valid distinct point capped at n. Own-words: credit semantic match to an MS point, never vague association. Level bands: award the band the answer actually sits in, never round up.
-- Never deduct for anything the MS does not state. If the transcription is [illegible], mark what is readable and mention it in issue.
-- Record "page" (1-based page number where the question appears in the student script) and "anchor" (first 3-6 printed words of that question stem) so the Exam Annotation Skill v6 PDF annotator can place 22pt handwritten marks beside the printed [n] box and Multiply-blend highlights directly over the student's writing.
+const LAYOUT_SYS = `You locate answers on one page of a student exam script. Return JSON only:
+{"parts":[{"id":"1(a)","marks_box":[x0,y0,x1,y1],"answer_box":[x0,y0,x1,y1]}]}
+Coordinates are integers from 0 to 1000, relative to the page image width (x) and height (y), origin at the top-left.
+- One entry per question part that has an answer space on this page, in reading order. id is the printed label with its parent number, e.g. 1(a), 1(b)(ii), 3.
+- marks_box: the printed marks bracket for that part, such as [2]; null if there is none.
+- answer_box: a tight box around ONLY the student-written answer for that part (handwriting or typed answer), never the printed question text. null if the part is unanswered.`;
+
+const GRADE_SYS = `You are a strict, meticulous, impartial examiner. You receive a MARK SCHEME and the transcription of a student's answers (OCR, so minor transcription noise is possible). Mark every question.
+Rules:
+- Use ONLY the mark scheme. Award marks point by point exactly as it specifies, respecting "accept", "do not accept", alternative answers and error-carried-forward rules. Never award a mark the student's words do not earn, and never invent text the student did not write.
+- If the mark scheme gives no marks for a question, infer them from brackets or the structure. Mark sub-parts separately (1a, 1b...). Include every question in the mark scheme, even unanswered ones (awarded 0).
+- If the transcription is [illegible] where an answer should be, mark what is readable and say so in the issue.
 - student_answer must quote the student's transcribed answer faithfully (or "No answer found").
-- correct_answer is the concise, exam-accurate model answer with units (drawn inside the green model-answer box on the annotated PDF).
+- correct_answer is the full correct answer according to the mark scheme.
 - points lists each mark scheme point with earned true/false.
-- mistakes lists only real errors for lost-mark parts (empty array [] when full marks), at most 35 words each: issue = why marks were lost phrased against the MS point; fix = short exam-accurate model answer with units; tip = concise one-line examiner tip.
+- Marks come from the mark scheme or marks the user typed, never from your own view of how good an answer is. Parse the scheme first into parts with their maximum marks and credit points (including accept/allow lists, alternatives, own-words and level-band descriptors, ECF).
+- MCQ: the exact letter, or the exact content when the scheme says so; a right idea with the wrong letter earns nothing for that point. Numbers: the value AND the unit or precision the scheme requires; no unit where one is demanded means no mark. "Any n of": one mark per valid distinct point, capped at n; paraphrases of the same point count once. Own-words answers: credit meaning that matches a scheme point, never vague association. Level bands: award the band the answer sits in, never round up. ECF only when the scheme allows it.
+- Never award more than the maximum for a part, never credit a point the scheme does not list, never deduct for anything the scheme does not state (spelling and grammar only when it says so). Where the scheme is ambiguous, take its plainest reading and say so in tip.
+- mistakes lists only real errors, at most 35 words each: issue = why the marks were lost, phrased against the scheme point; fix = the short, exam-accurate model answer with units; tip = a one-line examiner tip or next step (optional). Empty array if full marks.
 - Write plain text only: no LaTeX, no dollar signs, no markdown symbols. Maths as plain text (x^2, 3/4).
 Return JSON only in exactly this shape:
-{"overall_feedback":"2 sentence total-focused summary without grades or percentages","questions":[{"id":"1a","page":1,"anchor":"first few printed words of question","question":"short question text","max_marks":2,"awarded":1,"student_answer":"","correct_answer":"","points":[{"text":"","earned":true}],"mistakes":[{"issue":"","fix":"","tip":""}]}]}`;
+{"overall_feedback":"2-3 sentence summary","questions":[{"id":"1a","question":"short question text","max_marks":2,"awarded":1,"student_answer":"","correct_answer":"","points":[{"text":"","earned":true}],"mistakes":[{"issue":"","fix":"","tip":""}]}]}`;
 
 const layerText = (tc: any): string => {
   let y: number | null = null;
@@ -357,120 +359,139 @@ const shrink = async (f: File): Promise<string> => {
   return jpg(c);
 };
 
-interface RenderedPageData {
+type PageGeomOut = Omit<PageGeom, "source">;
+interface PageOut {
   img: string;
   hint: string;
-  layout?: PdfPageLayout;
+  geom?: PageGeomOut;
 }
 
-function extractPageWordBoxes(tc: any, pageWidth: number, pageHeight: number, pageNumber: number): PdfPageLayout {
-  const words: PdfWordBox[] = [];
-  for (const it of tc?.items || []) {
-    const str = String(it?.str || "").trim();
-    if (!str || !Array.isArray(it?.transform)) continue;
-    const tx = Number(it.transform[4]) || 0;
-    const ty = Number(it.transform[5]) || 0;
-    const h = Math.max(6, Math.abs(Number(it.height) || Number(it.transform[3]) || 10));
-    const w = Math.max(4, Number(it.width) || str.length * h * 0.5);
-    const y0 = Math.max(0, pageHeight - ty - h);
-    const y1 = Math.min(pageHeight, pageHeight - ty + 1.5);
-    // Split multi-word text items proportionally so `[n]` brackets and individual words resolve accurately
-    const parts = str.split(/\s+/).filter(Boolean);
-    if (parts.length <= 1) {
-      words.push({ text: str, x0: tx, y0, x1: tx + w, y1 });
-    } else {
-      const totalChars = Math.max(1, str.length);
-      let cursor = 0;
-      for (const part of parts) {
-        const idx = str.indexOf(part, cursor);
-        const startRatio = (idx >= 0 ? idx : cursor) / totalChars;
-        const endRatio = ((idx >= 0 ? idx : cursor) + part.length) / totalChars;
-        words.push({
-          text: part,
-          x0: tx + w * startRatio,
-          y0,
-          x1: tx + w * endRatio,
-          y1,
-        });
-        cursor = (idx >= 0 ? idx : cursor) + part.length;
-      }
-    }
-  }
-  return { pageNumber, width: pageWidth, height: pageHeight, words };
-}
+const b64ToBytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
-async function toPages(f: File): Promise<{ pages: RenderedPageData[]; rawPdfBytes?: Uint8Array }> {
+/** Renders every page to a JPEG for the models. With withGeom it also maps the ink and
+ * printed text of each page, so the marking can be drawn onto the paper afterwards. */
+async function toPages(f: File, withGeom = false): Promise<{ pages: PageOut[]; source: Source | null }> {
   if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
     const rawBuffer = await f.arrayBuffer();
-    const rawPdfBytes = new Uint8Array(rawBuffer.slice(0));
     let pdf: any = null;
     try {
-      const cdnPdfJs = await loadPdfJs();
-      pdf = await cdnPdfJs.getDocument({ data: new Uint8Array(rawBuffer.slice(0)) }).promise;
-    } catch {
-      try {
-        pdf = await pdfjsLib.getDocument({
-          data: new Uint8Array(rawBuffer.slice(0))
-        } as any).promise;
-      } catch (err) {
-        console.warn("[PDF RENDERER] Direct PDF.js document load fallback:", err);
-      }
+      pdf = await pdfjsLib.getDocument({ data: new Uint8Array(rawBuffer.slice(0)) } as any).promise;
+    } catch (err) {
+      console.warn("[PDF RENDERER] Could not open the PDF:", err);
     }
 
     if (!pdf) {
-      const c = document.createElement("canvas");
-      c.width = 1200;
-      c.height = 1600;
-      const ctx = c.getContext("2d");
-      if (ctx) {
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, 1200, 1600);
-        ctx.fillStyle = "#1e293b";
-        ctx.font = "bold 24px sans-serif";
-        ctx.fillText(`Exam Document: ${f.name}`, 60, 100);
-        ctx.font = "18px sans-serif";
-        ctx.fillText("Document loaded for AI Examiner evaluation.", 60, 150);
-      }
-      return { pages: [{ img: jpg(c), hint: `Exam Document: ${f.name}` }], rawPdfBytes };
+      throw new Error(`${f.name} could not be opened. Check that it is a normal PDF, or upload photos of the pages instead.`);
     }
 
-    const out: RenderedPageData[] = [];
+    const out: PageOut[] = [];
     for (let i = 1; i <= Math.min(pdf.numPages, 30); i++) {
       try {
         const pg = await pdf.getPage(i);
         const v0 = pg.getViewport({ scale: 1 });
-        const vp = pg.getViewport({ scale: 1800 / Math.max(v0.width, v0.height) });
+        const sc = 1800 / Math.max(v0.width, v0.height);
+        const vp = pg.getViewport({ scale: sc });
         const c = document.createElement("canvas");
-        c.width = vp.width;
-        c.height = vp.height;
-        const ctx = c.getContext("2d");
+        c.width = Math.round(vp.width);
+        c.height = Math.round(vp.height);
+        const ctx = c.getContext("2d", { willReadFrequently: true });
         if (ctx) {
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, c.width, c.height);
           await pg.render({ canvasContext: ctx, viewport: vp } as any).promise;
         }
         const tc = await pg.getTextContent();
-        const layout = extractPageWordBoxes(tc, v0.width, v0.height, i);
-        out.push({ img: jpg(c), hint: layerText(tc), layout });
+        let geom: PageGeomOut | undefined;
+        if (withGeom) {
+          const { words, brackets } = textLayerBoxes(tc.items, v0);
+          geom = {
+            pageIndex: i - 1,
+            wPt: v0.width,
+            hPt: v0.height,
+            words,
+            brackets,
+            toUser: userMatrix(v0),
+            ...analyseCanvas(c, sc, words)
+          };
+        }
+        out.push({ img: jpg(c), hint: layerText(tc), geom });
       } catch (pageErr) {
         console.warn(`[PDF RENDERER] Page ${i} render warning:`, pageErr);
       }
     }
-    return {
-      pages: out.length > 0 ? out : [{ img: "", hint: `Exam Document: ${f.name}` }],
-      rawPdfBytes,
-    };
+    if (!out.length) throw new Error(`No pages of ${f.name} could be read.`);
+    return { pages: out, source: { kind: "pdf", bytes: rawBuffer } };
   }
   const bmp = await createImageBitmap(f);
   const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas");
-  c.width = bmp.width * k;
-  c.height = bmp.height * k;
-  const x = c.getContext("2d");
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  const x = c.getContext("2d", { willReadFrequently: true });
   if (x) {
     x.fillStyle = "#fff";
     x.fillRect(0, 0, c.width, c.height);
     x.drawImage(bmp, 0, 0, c.width, c.height);
   }
-  return { pages: [{ img: jpg(c), hint: "" }] };
+  const img = jpg(c);
+  let geom: PageGeomOut | undefined;
+  if (withGeom) {
+    const wPt = 595;
+    const hPt = (595 * c.height) / c.width;
+    geom = {
+      pageIndex: 0,
+      wPt,
+      hPt,
+      words: [],
+      brackets: [],
+      toUser: [1, 0, 0, -1, 0, hPt],
+      ...analyseCanvas(c, c.width / wPt, [])
+    };
+  }
+  return { pages: [{ img, hint: "", geom }], source: { kind: "image", jpeg: b64ToBytes(img) } };
+}
+
+/** Asks the vision model where each part's answer and marks box are on a page. */
+async function locateParts(img: string, g: PageGeomOut): Promise<Omit<LayoutPart, "page">[]> {
+  try {
+    const t = await llm({
+      system: LAYOUT_SYS,
+      cfg: CONFIG.ocr,
+      json: true,
+      messages: [{ role: "user", content: [{ image: img }, { text: "Locate every question part on this page." }] }]
+    });
+    const j = parseJsonResult(t);
+    const box = (b: any): Rect | null => {
+      if (!Array.isArray(b) || b.length !== 4 || !b.every((v: any) => Number.isFinite(+v))) return null;
+      const [x0, y0, x1, y1] = b.map((v: any) => Math.min(1000, Math.max(0, +v)));
+      if (x1 - x0 < 2 || y1 - y0 < 2) return null;
+      return [(x0 * g.wPt) / 1000, (y0 * g.hPt) / 1000, (x1 * g.wPt) / 1000, (y1 * g.hPt) / 1000];
+    };
+    return (Array.isArray(j?.parts) ? j.parts : [])
+      .filter((p: any) => p && p.id)
+      .map((p: any) => ({ id: String(p.id), marksBox: box(p.marks_box), answerBox: box(p.answer_box) }));
+  } catch {
+    return [];
+  }
+}
+
+/** Small page images of the marked PDF for the results panel. */
+async function previewPages(pdfBytes: Uint8Array): Promise<string[]> {
+  const doc = await pdfjsLib.getDocument({ data: pdfBytes.slice() } as any).promise;
+  const out: string[] = [];
+  for (let i = 1; i <= Math.min(doc.numPages, 30); i++) {
+    const pg = await doc.getPage(i);
+    const v0 = pg.getViewport({ scale: 1 });
+    const vp = pg.getViewport({ scale: 1100 / v0.width });
+    const c = document.createElement("canvas");
+    c.width = Math.round(vp.width);
+    c.height = Math.round(vp.height);
+    const ctx = c.getContext("2d");
+    if (!ctx) continue;
+    await pg.render({ canvasContext: ctx, viewport: vp } as any).promise;
+    out.push(c.toDataURL("image/jpeg", 0.82));
+  }
+  return out;
 }
 
 let tesseractWorker: any = null;
@@ -601,14 +622,9 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
   const [gradingResult, setGradingResult] = useState<{
     report: any;
     extractedTexts: { a: string; m: string };
-    paperName: string;
-    originalPdfBytes?: Uint8Array;
-    originalImages?: string[];
-    pageLayouts?: PdfPageLayout[];
   } | null>(null);
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
-  const [lastPdfQa, setLastPdfQa] = useState<V6QaSummary | null>(null);
-  const [copiedSummary, setCopiedSummary] = useState(false);
+  const [marked, setMarked] = useState<{ url: string; name: string; previews: string[]; unplaced: string[] } | null>(null);
+  const [markedNote, setMarkedNote] = useState<string | null>(null);
   const [animatedPct, setAnimatedPct] = useState(0);
   const [strokeOffset, setStrokeOffset] = useState(326.7);
 
@@ -878,13 +894,15 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
     setIsCheckingPaper(true);
     setPaperError(null);
     setGradingResult(null);
+    setMarkedNote(null);
+    setMarked((old) => {
+      if (old) URL.revokeObjectURL(old.url);
+      return null;
+    });
 
     try {
       setProgressInfo({ text: "Checking connections", pct: 2 });
-      const checks: [string, any][] = [
-        ["Page reading", CONFIG.ocr.mode === "vision" && CONFIG.ocr],
-        ["Marking", CONFIG.gradeFallback || CONFIG.grade]
-      ];
+      const checks: [string, any][] = [["Marking", CONFIG.grade]];
       for (const [name, c] of checks) {
         if (c) {
           try {
@@ -899,41 +917,37 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
         }
       }
 
-      const jobs: { k: "a" | "m"; p: RenderedPageData; l: string }[] = [];
-      let primaryPdfBytes: Uint8Array | undefined;
-      const answerPageLayouts: PdfPageLayout[] = [];
-      const answerPageImages: string[] = [];
-      let answerPageOffset = 0;
-
+      const jobs: { k: "a" | "m"; p: PageOut; l: string; gi: number }[] = [];
+      const sources: Source[] = [];
+      const geoms: PageGeom[] = [];
       for (const f of answerFiles) {
         setProgressInfo({ text: "Preparing " + f.name, pct: 3 });
-        const { pages, rawPdfBytes } = await toPages(f);
-        if (!primaryPdfBytes && rawPdfBytes) {
-          primaryPdfBytes = rawPdfBytes;
-        }
+        const { pages, source } = await toPages(f, true);
+        const si = source ? sources.push(source) - 1 : -1;
         pages.forEach((p, i) => {
-          const pageNum = answerPageOffset + i + 1;
-          if (p.layout) {
-            answerPageLayouts.push({ ...p.layout, pageNumber: pageNum });
-          }
-          if (p.img) {
-            answerPageImages.push(`data:image/jpeg;base64,${p.img}`);
-          }
-          jobs.push({ k: "a", p, l: `${f.name}, page ${pageNum}` });
+          let gi = -1;
+          if (p.geom && si >= 0) gi = geoms.push({ ...p.geom, source: si }) - 1;
+          jobs.push({ k: "a", p, l: `${f.name}, page ${i + 1}`, gi });
         });
-        answerPageOffset += pages.length;
       }
       for (const f of markSchemeFiles) {
         setProgressInfo({ text: "Preparing " + f.name, pct: 4 });
         const { pages } = await toPages(f);
-        pages.forEach((p, i) => jobs.push({ k: "m", p, l: `${f.name}, page ${i + 1}` }));
+        pages.forEach((p, i) => jobs.push({ k: "m", p, l: `${f.name}, page ${i + 1}`, gi: -1 }));
       }
 
+      const layout: LayoutPart[] = [];
       let d = 0;
       const out = await pool(jobs, CONFIG.ocr.mode === "vision" ? 2 : 1, async (j) => {
         let t: string;
         try {
-          t = await ocr(j.p, j.l);
+          const g = j.gi >= 0 ? geoms[j.gi] : null;
+          const [text, parts] = await Promise.all([
+            ocr(j.p, j.l),
+            g ? locateParts(j.p.img, g) : Promise.resolve([])
+          ]);
+          t = text;
+          parts.forEach((p) => layout.push({ ...p, page: j.gi }));
         } catch (e: any) {
           throw new Error(`Could not read ${j.l}. ${e?.message || ""}`.trim());
         }
@@ -952,7 +966,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
 
       const ctx = `MARK SCHEME:\n${T.m}\n\nSTUDENT ANSWERS:\n${T.a}`;
       setProgressInfo({
-        text: "Marking strictly against the mark scheme (Exam Annotation v6)",
+        text: "Marking against the mark scheme (can take a minute or two)",
         pct: 70
       });
 
@@ -964,11 +978,12 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
         })
       );
 
-      setProgressInfo({ text: "Double-checking every mark against the mark scheme", pct: 88 });
+      setProgressInfo({ text: "Double-checking every mark", pct: 88 });
       let final = draft;
       try {
         final = parseJsonResult(
           await gradeLLM({
+            signal: AbortSignal.timeout(75000),
             system: GRADE_SYS,
             json: true,
             messages: [
@@ -978,7 +993,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
                   ctx +
                   "\n\nDRAFT MARKING:\n" +
                   JSON.stringify(draft) +
-                  "\n\nAudit this draft strictly. For each question re-check the student's answer against every mark scheme point, fix wrong marks, wrong quotes, page numbers, anchors, and missing questions, then return the corrected full JSON only."
+                  "\n\nAudit this draft strictly. For each question re-check the student's answer against every mark scheme point, fix wrong marks, wrong quotes and missing questions, then return the corrected full JSON only."
               }
             ]
           })
@@ -992,17 +1007,54 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
         throw new Error("No questions could be marked. Check the mark scheme and answer scans.");
       }
 
-      const paperName = (answerFiles[0]?.name || "Marked_Paper").replace(/\.[^.]+$/, "");
-      setLastPdfQa(null);
+      // Write the marking onto the student's own paper.
+      setProgressInfo({ text: "Writing the marking onto your paper", pct: 94 });
+      try {
+        if (!geoms.length) throw new Error("no pages");
+        const { annotatePaper } = await import("../lib/paperAnnotator");
+        const fontBytes = await fetch(gochiFontUrl).then((r) => {
+          if (!r.ok) throw new Error("font");
+          return r.arrayBuffer();
+        });
+        const short = (t: any, n = 45) => {
+          const w = clean(t).replace(/\*+/g, "").trim().split(/\s+/);
+          return w.length > n ? w.slice(0, n).join(" ") + "..." : w.join(" ");
+        };
+        const questions = final.questions.map((q: any) => {
+          const ms = Array.isArray(q.mistakes) ? q.mistakes : [];
+          return {
+            id: String(q.id ?? ""),
+            max: +q.max_marks || 0,
+            awarded: +q.awarded || 0,
+            issue: short(ms.map((m: any) => m?.issue).filter(Boolean).join(" ")),
+            fix: short(ms.map((m: any) => m?.fix).filter(Boolean).join(" ") || q.correct_answer || ""),
+            tip: short(ms.map((m: any) => m?.tip).filter(Boolean)[0] || "", 25)
+          };
+        });
+        const base = (answerFiles[0]?.name || "Paper").replace(/\.[^.]+$/, "");
+        const res = await annotatePaper({
+          sources,
+          pages: geoms,
+          layout,
+          questions,
+          fontBytes,
+          title: base + " (marked)"
+        });
+        const url = URL.createObjectURL(new Blob([res.pdf as BlobPart], { type: "application/pdf" }));
+        let previews: string[] = [];
+        try {
+          previews = await previewPages(res.pdf);
+        } catch {
+          previews = [];
+        }
+        setMarked({ url, name: base + "_ANNOTATED.pdf", previews, unplaced: res.unplaced });
+      } catch (e) {
+        console.warn("[marking] annotated paper:", e);
+        setMarkedNote("The marks are below, but the marked copy of your paper could not be made this time.");
+      }
+
       setProgressInfo({ text: "Done", pct: 100 });
-      setGradingResult({
-        report: final,
-        extractedTexts: T,
-        paperName,
-        originalPdfBytes: primaryPdfBytes,
-        originalImages: primaryPdfBytes ? undefined : answerPageImages,
-        pageLayouts: answerPageLayouts.length > 0 ? answerPageLayouts : undefined,
-      });
+      setGradingResult({ report: final, extractedTexts: T });
     } catch (e: any) {
       console.error(e);
       setPaperError(e?.message || "Something went wrong while checking the paper. Try again.");
@@ -1010,71 +1062,6 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
     } finally {
       setIsCheckingPaper(false);
     }
-  };
-
-  // Generate and download the Exam-Annotation-Skill-v6 annotated PDF (no email, PDF is the deliverable)
-  const handleDownloadAnnotatedPdf = async () => {
-    if (!gradingResult || isExportingPdf) return;
-    setIsExportingPdf(true);
-    try {
-      const v6Items: V6AnnotationItem[] = (gradingResult.report.questions || []).map((q: any) => {
-        const clamped = clampMark(Number(q.awarded) || 0, Number(q.max_marks) || 0);
-        const lost = clamped.max - clamped.awarded;
-        const firstMistake = Array.isArray(q.mistakes) && q.mistakes.length > 0 ? q.mistakes[0] : null;
-        return {
-          qid: String(q.id || "1").replace(/^Q/i, ""),
-          page: Number(q.page) > 0 ? Number(q.page) : 1,
-          anchor: clean(q.anchor || q.question || "").slice(0, 60),
-          questionText: clean(q.question || ""),
-          studentAnswer: clean(q.student_answer || ""),
-          hl_text: clean(q.student_answer || ""),
-          awarded: clamped.awarded,
-          max: clamped.max,
-          issue: lost > 1e-6 ? clean(firstMistake?.issue || "Missed mark scheme point.") : undefined,
-          correction: lost > 1e-6 ? clean(firstMistake?.fix || q.correct_answer || "") : undefined,
-          tip: lost > 1e-6 && firstMistake?.tip ? clean(firstMistake.tip) : undefined,
-        };
-      });
-
-      const { pdfBytes, qa } = await generateExamAnnotationV6Pdf({
-        paperName: gradingResult.paperName,
-        items: v6Items,
-        originalPdfBytes: gradingResult.originalPdfBytes,
-        originalImages: gradingResult.originalImages,
-        pageLayouts: gradingResult.pageLayouts,
-        scoreBox: true,
-      });
-
-      setLastPdfQa(qa);
-      const safeName = gradingResult.paperName.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60) || "Paper";
-      downloadPdfBlob(pdfBytes, `${safeName}_ANNOTATED.pdf`);
-    } catch (err: any) {
-      setPaperError(err?.message || "Could not build the annotated PDF. Try again.");
-    } finally {
-      setIsExportingPdf(false);
-    }
-  };
-
-  // Copy the v6 §7.3 total-only chat report (Total: a/b + lost-mark lines, no % or grade)
-  const handleCopySummaryReport = async () => {
-    if (!gradingResult) return;
-    const v6Items: V6AnnotationItem[] = (gradingResult.report.questions || []).map((q: any) => {
-      const clamped = clampMark(Number(q.awarded) || 0, Number(q.max_marks) || 0);
-      const firstMistake = Array.isArray(q.mistakes) && q.mistakes.length > 0 ? q.mistakes[0] : null;
-      return {
-        qid: String(q.id || "1").replace(/^Q/i, ""),
-        awarded: clamped.awarded,
-        max: clamped.max,
-        issue: clean(firstMistake?.issue || ""),
-        correction: clean(firstMistake?.fix || q.correct_answer || ""),
-      };
-    });
-    const text = buildV6ChatReport(gradingResult.paperName, v6Items);
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedSummary(true);
-      setTimeout(() => setCopiedSummary(false), 2200);
-    } catch {}
   };
 
   // Compute rendered report metrics if gradingResult is present
@@ -1663,6 +1650,65 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
           padding: 2px 10px;
           border-radius: 99px;
         }
+        #ai-examiner .ex-marked {
+          background: var(--card);
+          border: 1px solid var(--line);
+          border-radius: 16px;
+          padding: 20px;
+          margin-top: 16px;
+          box-shadow: var(--elev-surface);
+        }
+        #ai-examiner .ex-marked-h {
+          display: flex;
+          gap: 16px;
+          align-items: flex-start;
+          justify-content: space-between;
+          flex-wrap: wrap;
+        }
+        #ai-examiner .ex-marked-h h3 {
+          font-size: 17px;
+          font-weight: 600;
+        }
+        #ai-examiner .ex-marked-h p {
+          color: var(--mute);
+          font-size: 14px;
+          margin-top: 4px;
+          max-width: 56ch;
+        }
+        #ai-examiner .ex-dl {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          height: 44px;
+          padding: 0 18px;
+          border-radius: 12px;
+          background: var(--acc);
+          color: var(--on-acc);
+          font-weight: 600;
+          font-size: 14.5px;
+          text-decoration: none;
+          transition: background-color 0.15s ease;
+        }
+        #ai-examiner .ex-dl:hover {
+          background: var(--acc-hover);
+        }
+        #ai-examiner .ex-marked-n {
+          color: var(--mute);
+          font-size: 13.5px;
+          margin-top: 12px;
+        }
+        #ai-examiner .ex-pages {
+          display: grid;
+          gap: 16px;
+          margin-top: 16px;
+        }
+        #ai-examiner .ex-pages img {
+          width: 100%;
+          height: auto;
+          border-radius: 8px;
+          border: 1px solid var(--line);
+          background: #fff;
+        }
         #ai-examiner .ex-mk {
           background: var(--card);
           border: 1px solid var(--line);
@@ -2178,32 +2224,40 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
                     <span>{renderedMetrics.cnt("mid")} partial</span>
                     <span>{renderedMetrics.cnt("bad")} no marks</span>
                   </div>
-                  <div className="mt-5 flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={handleDownloadAnnotatedPdf}
-                      disabled={isExportingPdf}
-                      className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#0b172a] transition hover:bg-white/90 disabled:opacity-60"
-                    >
-                      <Download size={16} />
-                      <span>{isExportingPdf ? "Preparing annotated PDF..." : "Download annotated PDF"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleCopySummaryReport}
-                      className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20"
-                    >
-                      {copiedSummary ? <Check size={15} /> : <Copy size={15} />}
-                      <span>{copiedSummary ? "Copied report" : "Copy summary"}</span>
-                    </button>
-                    {lastPdfQa && (
-                      <span className="text-xs font-medium text-white/80">
-                        Saved · Total: {lastPdfQa.total_awarded}/{lastPdfQa.total_max} · {lastPdfQa.collisions === 0 ? "Zero overlap" : "Checked"}
-                      </span>
-                    )}
-                  </div>
                 </div>
               </div>
+
+              {marked ? (
+                <div className="ex-marked">
+                  <div className="ex-marked-h">
+                    <div>
+                      <h3>Your marked paper</h3>
+                      <p>
+                        Green highlighter shows writing that earned marks, red shows writing that earned none. Each
+                        part's mark sits beside its marks box, with a note on every lost mark.
+                      </p>
+                    </div>
+                    <a className="ex-dl" href={marked.url} download={marked.name}>
+                      <Download size={16} strokeWidth={2} aria-hidden="true" />
+                      Download PDF
+                    </a>
+                  </div>
+                  {marked.unplaced.length > 0 && (
+                    <p className="ex-marked-n">
+                      Not found on the paper, so marked below only: {marked.unplaced.join(", ")}
+                    </p>
+                  )}
+                  {marked.previews.length > 0 && (
+                    <div className="ex-pages">
+                      {marked.previews.map((src, i) => (
+                        <img key={i} src={src} alt={`Marked page ${i + 1}`} loading="lazy" />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : markedNote ? (
+                <p className="ex-marked-n">{markedNote}</p>
+              ) : null}
 
               <h3 className="ex-sec">
                 Mistakes made <em>{renderedMetrics.wrong.length}</em>

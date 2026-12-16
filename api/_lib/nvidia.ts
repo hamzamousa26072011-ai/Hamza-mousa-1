@@ -7,16 +7,16 @@
 export const NVIDIA_CHAT_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
 export const NVIDIA_MODELS_URL = "https://integrate.api.nvidia.com/v1/models";
 
+// Checked against NVIDIA's live /v1/models list. The older meta/llama-3.x models now answer HTTP 410 (retired).
 export const NVIDIA_TEXT_MODELS = [
-  "meta/llama-3.3-70b-instruct",
-  "qwen/qwen2.5-72b-instruct",
-  "mistralai/mistral-large-2-instruct",
+  "nvidia/nemotron-3-ultra-550b-a55b",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+  "minimaxai/minimax-m3.1-flash",
 ];
 
 export const NVIDIA_VISION_MODELS = [
-  "meta/llama-3.2-90b-vision-instruct",
-  "meta/llama-3.2-11b-vision-instruct",
-  "nvidia/nemotron-nano-12b-v2-vl",
+  "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
 ];
 
 function cleanCandidateKey(raw: unknown): string {
@@ -195,6 +195,8 @@ export interface NvidiaCallOptions {
   maxTokens?: number;
   temperature?: number;
   timeoutMs?: number;
+  /** Overall deadline across every model tried (ms). Default 110000. */
+  totalMs?: number;
   model?: string;
 }
 
@@ -210,8 +212,11 @@ export async function askNvidia(opts: NvidiaCallOptions): Promise<{ text: string
   const timeoutMs = opts.timeoutMs ?? (hasImages ? 35000 : 25000);
   const maxTokens = Math.min(Number(opts.maxTokens) || 4096, 8192);
   const temperature = opts.temperature ?? (opts.json ? 0.1 : 0.4);
+  const deadline = Date.now() + (opts.totalMs ?? 110000);
 
   for (const model of models) {
+    const left = deadline - Date.now();
+    if (left < 4000) break;
     // Some NVIDIA NIM endpoints don't support response_format; retry once without it on HTTP 400/422.
     const jsonModes = opts.json && !hasImages ? [true, false] : [false];
     for (const useJsonFormat of jsonModes) {
@@ -231,7 +236,7 @@ export async function askNvidia(opts: NvidiaCallOptions): Promise<{ text: string
             stream: false,
             ...(useJsonFormat ? { response_format: { type: "json_object" } } : {}),
           }),
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: AbortSignal.timeout(Math.min(timeoutMs, left)),
         });
 
         if (res.ok) {
