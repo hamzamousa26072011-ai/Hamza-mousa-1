@@ -114,7 +114,7 @@ const boxOf = (bs: Box[]): Box => [
 ];
 
 /** Printed marks: [2] Cambridge, (2) Edexcel, [2 marks] OxfordAQA. */
-function tariffsOf(lines: Line[], width: number) {
+export function tariffsOf(lines: Line[], width: number) {
   const out: { marks: number; y: number }[] = [];
   for (const l of lines) {
     if (l.kind !== "text" || !l.wordText) continue;
@@ -336,7 +336,7 @@ export function identify(text: string) {
 export function studentText(pages: StudentPage[]): string {
   const out: string[] = [];
   for (const p of pages) {
-    out.push(`--- page ${p.n}${p.scan ? " (scan: printed text is labelled i as well)" : ""} ---`);
+    out.push(`--- page ${p.n} ---`);
     const ls = [...p.lines].sort((a, b) => a.box[1] + a.box[3] - (b.box[1] + b.box[3]) || a.box[0] - b.box[0]);
     for (const l of ls) {
       const tag = l.kind === "text" ? "printed/typed" : l.kind === "drawing" ? "drawing" : "writing";

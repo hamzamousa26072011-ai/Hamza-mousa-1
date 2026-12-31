@@ -2,9 +2,9 @@
 // every part point by point, mark it again blind, test both against the papers, settle the
 // differences and write the marked PDF. The model calls go through `ask`, which the page
 // supplies, so this module never holds a key.
-import { prepareStudent, prepareScheme, identify, studentText, type StudentPage } from "./prepare";
+import { prepareStudent, prepareScheme, identify, studentText, tariffsOf, type Box, type Line, type StudentPage } from "./prepare";
 import { checkMarking, differences, normId, type CheckResult, type SchemePart } from "./check";
-import { BOARD_NAME, BOARD_RULES, MARK_SYS, READ_SYS, SCHEME_SYS, SECOND_SYS, SETTLE_SYS, type Board } from "./prompts";
+import { BOARD_NAME, BOARD_RULES, MARK_SYS, READ_SYS, SCAN_SYS, SCHEME_SYS, SECOND_SYS, SETTLE_SYS, type Board } from "./prompts";
 
 export type Ask = (o: { system: string; messages: any[]; json?: boolean; vision?: boolean; signal?: AbortSignal }) => Promise<string>;
 
@@ -91,24 +91,111 @@ async function twice<T>(f: () => Promise<T>): Promise<T> {
 }
 
 /** Transcribes every labelled line of writing on one page. */
+/** A model's box_2d ([ymin, xmin, ymax, xmax] in thousandths) as a page box in points, or null. */
+function boxFrom(b: any, p: StudentPage): Box | null {
+  if (!Array.isArray(b) || b.length < 4 || b.some((v) => !Number.isFinite(+v))) return null;
+  const y0 = Math.min(+b[0], +b[2]), y1 = Math.max(+b[0], +b[2]), x0 = Math.min(+b[1], +b[3]), x1 = Math.max(+b[1], +b[3]);
+  if (y1 - y0 < 2 || x1 - x0 < 2 || x1 > 1010 || y1 > 1010) return null;
+  const c = (v: number, of: number) => Math.max(0, Math.min(of, (v / 1000) * of));
+  return [c(x0, p.wPt), c(y0, p.hPt), c(x1, p.wPt), c(y1, p.hPt)];
+}
+
+/** Word boxes for a line whose words were not measured: the box shared out by word length. */
+function shareWords(box: Box, text: string): { words: Box[]; wordText: string[] } {
+  const ws = text.split(/\s+/).filter(Boolean);
+  if (!ws.length) return { words: [box], wordText: [] };
+  const total = ws.reduce((a, w) => a + w.length + 1, 0);
+  let x = box[0];
+  const words = ws.map((w) => {
+    const wd = ((w.length + 1) / total) * (box[2] - box[0]);
+    const b: Box = [x, box[1], x + wd * (w.length / (w.length + 1)), box[3]];
+    x += wd;
+    return b;
+  });
+  return { words, wordText: ws };
+}
+
+const overlap = (a: Box, b: Box) => {
+  const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+  return w > 0 && h > 0 ? (w * h) / Math.max(1, Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))) : 0;
+};
+const clean = (t: any) => String(t ?? "").replace(/\s+/g, " ").trim();
+
+/**
+ * Reads one page. A page with a text layer keeps its found lines and gains any writing the line
+ * finder missed; a scanned page is read whole from the picture, printed text and writing alike.
+ */
 async function readPage(p: StudentPage, ask: Ask) {
+  if (p.scan) return readScan(p, ask);
   const ink = p.lines.filter((l) => l.kind !== "text");
-  if (!ink.length) return;
   const pos = (v: number, of: number) => Math.round((v / of) * 1000);
   const list = ink
-    .map((l) => `${l.id} [${pos(l.box[0], p.wPt)},${pos(l.box[1], p.hPt)},${pos(l.box[2], p.wPt)},${pos(l.box[3], p.hPt)}]${l.kind === "drawing" ? " drawing" : ""}`)
+    .map((l) => `${l.id} [${pos(l.box[1], p.hPt)},${pos(l.box[0], p.wPt)},${pos(l.box[3], p.hPt)},${pos(l.box[2], p.wPt)}]${l.kind === "drawing" ? " drawing" : ""}`)
     .join("\n");
-  const got = await twice(async () => json(await ask({
+  const got = await twice(async () =>
+    json(
+      await ask({
         system: READ_SYS,
         json: true,
         vision: true,
-        messages: [{ role: "user", content: [{ image: p.labelled }, { text: `Page ${p.n}. Labels (x0,y0,x1,y1 from 0 to 1000):\n${list}\n\nReturn the JSON now.` }] }]
+        messages: [
+          {
+            role: "user",
+            content: [
+              { image: ink.length ? p.labelled : p.img },
+              { text: `Page ${p.n}. ${ink.length ? `Labels and their boxes [ymin, xmin, ymax, xmax]:\n${list}` : "The line finder found no writing on this page, so there are no labels: check every answer space yourself."}\n\nReturn the JSON now.` }
+            ]
+          }
+        ]
       })
     )
   );
   const byId = new Map<string, string>();
   for (const x of Array.isArray(got.lines) ? got.lines : []) if (x && x.id) byId.set(String(x.id).trim().toLowerCase(), String(x.text ?? ""));
-  for (const l of ink) l.text = (byId.get(l.id) ?? "").replace(/\s+/g, " ").trim();
+  for (const l of ink) l.text = clean(byId.get(l.id));
+  // writing the line finder missed
+  let n = ink.reduce((m, l) => Math.max(m, +l.id.slice(1) || 0), 0);
+  for (const x of Array.isArray(got.extra) ? got.extra : []) {
+    const text = clean(x?.text), box = boxFrom(x?.box_2d ?? x?.box, p);
+    if (!text || !box) continue;
+    // not new if it sits on a line already read, or is the printed paper itself
+    if (p.lines.some((l) => overlap(l.box, box) > 0.5 && (l.kind !== "text" || l.text.replace(/\W/g, "").toLowerCase().includes(text.replace(/\W/g, "").toLowerCase())))) continue;
+    const kind = /^\[(?!circled|ticked|crossed|illegible)/i.test(text) ? "drawing" : "writing";
+    p.lines.push({ id: `i${++n}`, kind, box, words: shareWords(box, text).words, text });
+  }
+}
+
+async function readScan(p: StudentPage, ask: Ask) {
+  const got = await twice(async () => {
+    const j = json(
+      await ask({
+        system: SCAN_SYS,
+        json: true,
+        vision: true,
+        messages: [{ role: "user", content: [{ image: p.img }, { text: `Page ${p.n}. Return the JSON now.` }] }]
+      })
+    );
+    if (!Array.isArray(j.items)) throw new Error("no items");
+    return j;
+  });
+  const found = p.lines; // what the line finder saw: used to tighten the model's boxes
+  const lines: Line[] = [];
+  let t = 0, i = 0;
+  for (const x of got.items) {
+    const text = clean(x?.text);
+    let box = boxFrom(x?.box_2d ?? x?.box, p);
+    if (!text || !box) continue;
+    const hit = found.filter((l) => overlap(l.box, box as Box) > 0.6 && l.box[3] - l.box[1] < (box as Box)[3] - (box as Box)[1] + 14);
+    if (hit.length) {
+      const u: Box = [Math.min(...hit.map((l) => l.box[0])), Math.min(...hit.map((l) => l.box[1])), Math.max(...hit.map((l) => l.box[2])), Math.max(...hit.map((l) => l.box[3]))];
+      if (overlap(u, box) > 0.5 && u[2] - u[0] < (box[2] - box[0]) * 1.6) box = u;
+    }
+    const kind = x.kind === "printed" ? "text" : x.kind === "drawing" ? "drawing" : "writing";
+    const sw = shareWords(box, text);
+    lines.push(kind === "text" ? { id: `t${++t}`, kind, box, words: sw.words, wordText: sw.wordText, text } : { id: `i${++i}`, kind, box, words: sw.words, text });
+  }
+  p.lines = lines;
+  p.tariffs = tariffsOf(lines, p.wPt);
 }
 
 const chunk = <T,>(a: T[], n: number): T[][] => {
@@ -164,7 +251,8 @@ export async function markPaper(inp: MarkInput): Promise<MarkOutput> {
   const rules = board ? BOARD_RULES[board] : `The exam board could not be identified. Follow the mark scheme's own instructions first; otherwise use these Cambridge rules.\n${BOARD_RULES.cambridge}`;
 
   // 2. read the writing, and at the same time 3. read the scheme, before any answer
-  const toRead = S.pages.filter((p) => p.lines.some((l) => l.kind !== "text"));
+  // every page is looked at: writing the line finder cannot see (faint pencil, ticks) is still writing
+  const toRead = S.pages;
   let r = 0, sc = 0;
   // the scheme goes a few pages at a time, so each answer is short and they run side by side
   const msChunks: string[] = [];
@@ -179,7 +267,7 @@ export async function markPaper(inp: MarkInput): Promise<MarkOutput> {
       20 + Math.round(((r + sc) / Math.max(1, toRead.length + msChunks.length)) * 30)
     );
   show();
-  const readingP = pool(toRead, 4, async (p) => {
+  const readingP = pool(toRead, 5, async (p) => {
     try {
       await readPage(p, ask);
     } catch (e) {
