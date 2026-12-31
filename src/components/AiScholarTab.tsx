@@ -5,9 +5,8 @@ import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import Tesseract from "tesseract.js";
 import { PastPaper } from "../types";
 import PageHeader from "./ui/PageHeader";
-import gochiFontUrl from "@fontsource/gochi-hand/files/gochi-hand-latin-400-normal.woff?url";
-import { analyseCanvas, textLayerBoxes, userMatrix, type PageGeom, type Rect } from "../lib/paperGeometry";
-import type { LayoutPart, Source } from "../lib/paperAnnotator";
+import dejavuUrl from "dejavu-fonts-ttf/ttf/DejaVuSansCondensed.ttf?url";
+import dejavuBoldUrl from "dejavu-fonts-ttf/ttf/DejaVuSansCondensed-Bold.ttf?url";
 
 try {
   if (pdfjsLib?.GlobalWorkerOptions) {
@@ -306,42 +305,6 @@ const CHAT_SYS =
 const OCR_SYS =
   "You are a meticulous OCR engine for exam papers, both handwritten and printed. Transcribe EVERY word, number, symbol, label and table on the page exactly as written, in reading order, keeping question numbers and line breaks. Do not fix spelling, grammar or maths, and do not answer or comment. Write crossed-out text as [crossed out: ...], unreadable text as [illegible], diagrams as [diagram: short description], and tables as rows separated by ' | '. Write maths in plain text (x^2, 3/4), never LaTeX. Output only the transcription.";
 
-const LAYOUT_SYS = `You locate answers on one page of a student exam script. Return JSON only:
-{"parts":[{"id":"1(a)","marks_box":[x0,y0,x1,y1],"answer_box":[x0,y0,x1,y1]}]}
-Coordinates are integers from 0 to 1000, relative to the page image width (x) and height (y), origin at the top-left.
-- One entry per question part that has an answer space on this page, in reading order. id is the printed label with its parent number, e.g. 1(a), 1(b)(ii), 3.
-- marks_box: the printed marks bracket for that part, such as [2]; null if there is none.
-- answer_box: a tight box around ONLY the student-written answer for that part (handwriting or typed answer), never the printed question text. null if the part is unanswered.`;
-
-const GRADE_SYS = `You are a strict, meticulous, impartial examiner. You receive a MARK SCHEME and the transcription of a student's answers (OCR, so minor transcription noise is possible). Mark every question.
-Rules:
-- Use ONLY the mark scheme. Award marks point by point exactly as it specifies, respecting "accept", "do not accept", alternative answers and error-carried-forward rules. Never award a mark the student's words do not earn, and never invent text the student did not write.
-- If the mark scheme gives no marks for a question, infer them from brackets or the structure. Mark sub-parts separately (1a, 1b...). Include every question in the mark scheme, even unanswered ones (awarded 0).
-- If the transcription is [illegible] where an answer should be, mark what is readable and say so in the issue.
-- student_answer must quote the student's transcribed answer faithfully (or "No answer found").
-- correct_answer is the full correct answer according to the mark scheme.
-- points lists each mark scheme point with earned true/false.
-- Marks come from the mark scheme or marks the user typed, never from your own view of how good an answer is. Parse the scheme first into parts with their maximum marks and credit points (including accept/allow lists, alternatives, own-words and level-band descriptors, ECF).
-- MCQ: the exact letter, or the exact content when the scheme says so; a right idea with the wrong letter earns nothing for that point. Numbers: the value AND the unit or precision the scheme requires; no unit where one is demanded means no mark. "Any n of": one mark per valid distinct point, capped at n; paraphrases of the same point count once. Own-words answers: credit meaning that matches a scheme point, never vague association. Level bands: award the band the answer sits in, never round up. ECF only when the scheme allows it.
-- Never award more than the maximum for a part, never credit a point the scheme does not list, never deduct for anything the scheme does not state (spelling and grammar only when it says so). Where the scheme is ambiguous, take its plainest reading and say so in tip.
-- mistakes lists only real errors, at most 35 words each: issue = why the marks were lost, phrased against the scheme point; fix = the short, exam-accurate model answer with units; tip = a one-line examiner tip or next step (optional). Empty array if full marks.
-- Write plain text only: no LaTeX, no dollar signs, no markdown symbols. Maths as plain text (x^2, 3/4).
-Return JSON only in exactly this shape:
-{"overall_feedback":"2-3 sentence summary","questions":[{"id":"1a","question":"short question text","max_marks":2,"awarded":1,"student_answer":"","correct_answer":"","points":[{"text":"","earned":true}],"mistakes":[{"issue":"","fix":"","tip":""}]}]}`;
-
-const layerText = (tc: any): string => {
-  let y: number | null = null;
-  let t = "";
-  for (const it of tc.items) {
-    const yy = it.transform[5];
-    if (y !== null && Math.abs(yy - y) > 3) t += "\n";
-    else if (t && !t.endsWith(" ")) t += " ";
-    t += it.str;
-    y = yy;
-  }
-  return t.trim();
-};
-
 const jpg = (c: HTMLCanvasElement): string => c.toDataURL("image/jpeg", 0.8).split(",")[1];
 
 const shrink = async (f: File): Promise<string> => {
@@ -358,122 +321,6 @@ const shrink = async (f: File): Promise<string> => {
   }
   return jpg(c);
 };
-
-type PageGeomOut = Omit<PageGeom, "source">;
-interface PageOut {
-  img: string;
-  hint: string;
-  geom?: PageGeomOut;
-}
-
-const b64ToBytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-
-/** Renders every page to a JPEG for the models. With withGeom it also maps the ink and
- * printed text of each page, so the marking can be drawn onto the paper afterwards. */
-async function toPages(f: File, withGeom = false): Promise<{ pages: PageOut[]; source: Source | null }> {
-  if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
-    const rawBuffer = await f.arrayBuffer();
-    let pdf: any = null;
-    try {
-      pdf = await pdfjsLib.getDocument({ data: new Uint8Array(rawBuffer.slice(0)) } as any).promise;
-    } catch (err) {
-      console.warn("[PDF RENDERER] Could not open the PDF:", err);
-    }
-
-    if (!pdf) {
-      throw new Error(`${f.name} could not be opened. Check that it is a normal PDF, or upload photos of the pages instead.`);
-    }
-
-    const out: PageOut[] = [];
-    for (let i = 1; i <= Math.min(pdf.numPages, 30); i++) {
-      try {
-        const pg = await pdf.getPage(i);
-        const v0 = pg.getViewport({ scale: 1 });
-        const sc = 1800 / Math.max(v0.width, v0.height);
-        const vp = pg.getViewport({ scale: sc });
-        const c = document.createElement("canvas");
-        c.width = Math.round(vp.width);
-        c.height = Math.round(vp.height);
-        const ctx = c.getContext("2d", { willReadFrequently: true });
-        if (ctx) {
-          ctx.fillStyle = "#fff";
-          ctx.fillRect(0, 0, c.width, c.height);
-          await pg.render({ canvasContext: ctx, viewport: vp } as any).promise;
-        }
-        const tc = await pg.getTextContent();
-        let geom: PageGeomOut | undefined;
-        if (withGeom) {
-          const { words, brackets } = textLayerBoxes(tc.items, v0);
-          geom = {
-            pageIndex: i - 1,
-            wPt: v0.width,
-            hPt: v0.height,
-            words,
-            brackets,
-            toUser: userMatrix(v0),
-            ...analyseCanvas(c, sc, words)
-          };
-        }
-        out.push({ img: jpg(c), hint: layerText(tc), geom });
-      } catch (pageErr) {
-        console.warn(`[PDF RENDERER] Page ${i} render warning:`, pageErr);
-      }
-    }
-    if (!out.length) throw new Error(`No pages of ${f.name} could be read.`);
-    return { pages: out, source: { kind: "pdf", bytes: rawBuffer } };
-  }
-  const bmp = await createImageBitmap(f);
-  const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(bmp.width * k);
-  c.height = Math.round(bmp.height * k);
-  const x = c.getContext("2d", { willReadFrequently: true });
-  if (x) {
-    x.fillStyle = "#fff";
-    x.fillRect(0, 0, c.width, c.height);
-    x.drawImage(bmp, 0, 0, c.width, c.height);
-  }
-  const img = jpg(c);
-  let geom: PageGeomOut | undefined;
-  if (withGeom) {
-    const wPt = 595;
-    const hPt = (595 * c.height) / c.width;
-    geom = {
-      pageIndex: 0,
-      wPt,
-      hPt,
-      words: [],
-      brackets: [],
-      toUser: [1, 0, 0, -1, 0, hPt],
-      ...analyseCanvas(c, c.width / wPt, [])
-    };
-  }
-  return { pages: [{ img, hint: "", geom }], source: { kind: "image", jpeg: b64ToBytes(img) } };
-}
-
-/** Asks the vision model where each part's answer and marks box are on a page. */
-async function locateParts(img: string, g: PageGeomOut): Promise<Omit<LayoutPart, "page">[]> {
-  try {
-    const t = await llm({
-      system: LAYOUT_SYS,
-      cfg: CONFIG.ocr,
-      json: true,
-      messages: [{ role: "user", content: [{ image: img }, { text: "Locate every question part on this page." }] }]
-    });
-    const j = parseJsonResult(t);
-    const box = (b: any): Rect | null => {
-      if (!Array.isArray(b) || b.length !== 4 || !b.every((v: any) => Number.isFinite(+v))) return null;
-      const [x0, y0, x1, y1] = b.map((v: any) => Math.min(1000, Math.max(0, +v)));
-      if (x1 - x0 < 2 || y1 - y0 < 2) return null;
-      return [(x0 * g.wPt) / 1000, (y0 * g.hPt) / 1000, (x1 * g.wPt) / 1000, (y1 * g.hPt) / 1000];
-    };
-    return (Array.isArray(j?.parts) ? j.parts : [])
-      .filter((p: any) => p && p.id)
-      .map((p: any) => ({ id: String(p.id), marksBox: box(p.marks_box), answerBox: box(p.answer_box) }));
-  } catch {
-    return [];
-  }
-}
 
 /** Small page images of the marked PDF for the results panel. */
 async function previewPages(pdfBytes: Uint8Array): Promise<string[]> {
@@ -530,43 +377,13 @@ async function ocr(p: { img: string; hint: string }, label: string): Promise<str
   if (p.hint.length > 30) return p.hint;
   try {
     tesseractWorker = tesseractWorker || (await Tesseract.createWorker("eng"));
+    await tesseractWorker.setParameters({ tessedit_pageseg_mode: "3" as any }); // a whole page
     return (await tesseractWorker.recognize("data:image/jpeg;base64," + p.img)).data.text;
   } catch {
     tesseractWorker = null;
     throw new Error("The writing on this page could not be read. Try a sharper photo, or upload the PDF instead.");
   }
 }
-
-async function pool<T, R>(items: T[], n: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const r: R[] = [];
-  let i = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(n, items.length) }, async () => {
-      while (i < items.length) {
-        const k = i++;
-        r[k] = await fn(items[k]);
-      }
-    })
-  );
-  return r;
-}
-
-const gradeLLM = async (o: Omit<LlmOptions, "cfg">): Promise<string> => {
-  try {
-    return await llm({ ...o, cfg: CONFIG.grade });
-  } catch (e: any) {
-    try {
-      if (CONFIG.gradeFallback && /API error (400|404|5\d\d)/.test(e.message)) {
-        return await llm({ ...o, cfg: CONFIG.gradeFallback });
-      }
-    } catch (e2: any) {
-      e = e2;
-    }
-    throw new Error("Marking failed. " + (e?.message || "No answer from the marking service."));
-  }
-};
-
-const parseJsonResult = (s: string) => JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1));
 
 interface AiScholarTabProps {
   papers: PastPaper[];
@@ -623,7 +440,16 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
     report: any;
     extractedTexts: { a: string; m: string };
   } | null>(null);
-  const [marked, setMarked] = useState<{ url: string; name: string; previews: string[]; unplaced: string[] } | null>(null);
+  const [marked, setMarked] = useState<{
+    url: string;
+    name: string;
+    previews: string[];
+    unplaced: string[];
+    checks: string[];
+    notes: string[];
+    transcriptUrl: string;
+    transcriptName: string;
+  } | null>(null);
   const [markedNote, setMarkedNote] = useState<string | null>(null);
   const [animatedPct, setAnimatedPct] = useState(0);
   const [strokeOffset, setStrokeOffset] = useState(326.7);
@@ -896,7 +722,10 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
     setGradingResult(null);
     setMarkedNote(null);
     setMarked((old) => {
-      if (old) URL.revokeObjectURL(old.url);
+      if (old) {
+        URL.revokeObjectURL(old.url);
+        if (old.transcriptUrl) URL.revokeObjectURL(old.transcriptUrl);
+      }
       return null;
     });
 
@@ -917,139 +746,51 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
         }
       }
 
-      const jobs: { k: "a" | "m"; p: PageOut; l: string; gi: number }[] = [];
-      const sources: Source[] = [];
-      const geoms: PageGeom[] = [];
-      for (const f of answerFiles) {
-        setProgressInfo({ text: "Preparing " + f.name, pct: 3 });
-        const { pages, source } = await toPages(f, true);
-        const si = source ? sources.push(source) - 1 : -1;
-        pages.forEach((p, i) => {
-          let gi = -1;
-          if (p.geom && si >= 0) gi = geoms.push({ ...p.geom, source: si }) - 1;
-          jobs.push({ k: "a", p, l: `${f.name}, page ${i + 1}`, gi });
-        });
-      }
-      for (const f of markSchemeFiles) {
-        setProgressInfo({ text: "Preparing " + f.name, pct: 4 });
-        const { pages } = await toPages(f);
-        pages.forEach((p, i) => jobs.push({ k: "m", p, l: `${f.name}, page ${i + 1}`, gi: -1 }));
-      }
-
-      const layout: LayoutPart[] = [];
-      let d = 0;
-      const out = await pool(jobs, CONFIG.ocr.mode === "vision" ? 2 : 1, async (j) => {
-        let t: string;
-        try {
-          const g = j.gi >= 0 ? geoms[j.gi] : null;
-          const [text, parts] = await Promise.all([
-            ocr(j.p, j.l),
-            g ? locateParts(j.p.img, g) : Promise.resolve([])
-          ]);
-          t = text;
-          parts.forEach((p) => layout.push({ ...p, page: j.gi }));
-        } catch (e: any) {
-          throw new Error(`Could not read ${j.l}. ${e?.message || ""}`.trim());
-        }
-        d++;
-        setProgressInfo({
-          text: `Reading text ${d} of ${jobs.length} pages`,
-          pct: Math.round(5 + (d / Math.max(1, jobs.length)) * 60)
-        });
-        return { k: j.k, t: `[${j.l}]\n${t}` };
+      // The IGCSE paper marker: scheme first, point-by-point marking, a blind second marking,
+      // checks against the papers, then highlights and side notes on the student's own pages.
+      const { markPaper } = await import("../lib/igcse/marker");
+      const out = await markPaper({
+        answerFiles,
+        schemeFiles: markSchemeFiles,
+        schemeText: msText,
+        ask: (o) => llm({ ...o, cfg: o.vision ? CONFIG.ocr : CONFIG.grade }),
+        readImage: (img, label) => ocr({ img, hint: "" }, label),
+        fonts: async () => {
+          const get = (u: string) =>
+            fetch(u).then((r) => {
+              if (!r.ok) throw new Error("font");
+              return r.arrayBuffer();
+            });
+          const [regular, bold] = await Promise.all([get(dejavuUrl), get(dejavuBoldUrl)]);
+          return { regular, bold };
+        },
+        progress: (text, pct) => setProgressInfo({ text, pct })
       });
-
+      const final = out.report;
       const T = { a: "", m: msText.trim() };
-      out.forEach((o) => {
-        T[o.k] += (T[o.k] ? "\n\n" : "") + o.t;
-      });
-
-      const ctx = `MARK SCHEME:\n${T.m}\n\nSTUDENT ANSWERS:\n${T.a}`;
-      setProgressInfo({
-        text: "Marking against the mark scheme (can take a minute or two)",
-        pct: 70
-      });
-
-      const draft = parseJsonResult(
-        await gradeLLM({
-          system: GRADE_SYS,
-          json: true,
-          messages: [{ role: "user", content: ctx + "\n\nMark every question now. Return JSON only." }]
-        })
-      );
-
-      setProgressInfo({ text: "Double-checking every mark", pct: 88 });
-      let final = draft;
-      try {
-        final = parseJsonResult(
-          await gradeLLM({
-            signal: AbortSignal.timeout(75000),
-            system: GRADE_SYS,
-            json: true,
-            messages: [
-              {
-                role: "user",
-                content:
-                  ctx +
-                  "\n\nDRAFT MARKING:\n" +
-                  JSON.stringify(draft) +
-                  "\n\nAudit this draft strictly. For each question re-check the student's answer against every mark scheme point, fix wrong marks, wrong quotes and missing questions, then return the corrected full JSON only."
-              }
-            ]
-          })
-        );
-        if (!Array.isArray(final.questions) || !final.questions.length) final = draft;
-      } catch {
-        final = draft;
-      }
-
-      if (!Array.isArray(final.questions) || !final.questions.length) {
-        throw new Error("No questions could be marked. Check the mark scheme and answer scans.");
-      }
-
-      // Write the marking onto the student's own paper.
-      setProgressInfo({ text: "Writing the marking onto your paper", pct: 94 });
-      try {
-        if (!geoms.length) throw new Error("no pages");
-        const { annotatePaper } = await import("../lib/paperAnnotator");
-        const fontBytes = await fetch(gochiFontUrl).then((r) => {
-          if (!r.ok) throw new Error("font");
-          return r.arrayBuffer();
-        });
-        const short = (t: any, n = 45) => {
-          const w = clean(t).replace(/\*+/g, "").trim().split(/\s+/);
-          return w.length > n ? w.slice(0, n).join(" ") + "..." : w.join(" ");
-        };
-        const questions = final.questions.map((q: any) => {
-          const ms = Array.isArray(q.mistakes) ? q.mistakes : [];
-          return {
-            id: String(q.id ?? ""),
-            max: +q.max_marks || 0,
-            awarded: +q.awarded || 0,
-            issue: short(ms.map((m: any) => m?.issue).filter(Boolean).join(" ")),
-            fix: short(ms.map((m: any) => m?.fix).filter(Boolean).join(" ") || q.correct_answer || ""),
-            tip: short(ms.map((m: any) => m?.tip).filter(Boolean)[0] || "", 25)
-          };
-        });
-        const base = (answerFiles[0]?.name || "Paper").replace(/\.[^.]+$/, "");
-        const res = await annotatePaper({
-          sources,
-          pages: geoms,
-          layout,
-          questions,
-          fontBytes,
-          title: base + " (marked)"
-        });
-        const url = URL.createObjectURL(new Blob([res.pdf as BlobPart], { type: "application/pdf" }));
+      const base = (answerFiles[0]?.name || "Paper").replace(/\.[^.]+$/, "");
+      if (out.pdf) {
+        const url = URL.createObjectURL(new Blob([out.pdf as BlobPart], { type: "application/pdf" }));
+        const transcriptUrl = out.transcript
+          ? URL.createObjectURL(new Blob([out.transcript], { type: "text/markdown" }))
+          : "";
         let previews: string[] = [];
         try {
-          previews = await previewPages(res.pdf);
+          previews = await previewPages(out.pdf);
         } catch {
           previews = [];
         }
-        setMarked({ url, name: base + "_ANNOTATED.pdf", previews, unplaced: res.unplaced });
-      } catch (e) {
-        console.warn("[marking] annotated paper:", e);
+        setMarked({
+          url,
+          name: base + "_MARKED.pdf",
+          previews,
+          unplaced: [],
+          checks: out.result.checks,
+          notes: out.notes,
+          transcriptUrl,
+          transcriptName: base + "_transcript.md"
+        });
+      } else {
         setMarkedNote("The marks are below, but the marked copy of your paper could not be made this time.");
       }
 
@@ -2233,8 +1974,9 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
                     <div>
                       <h3>Your marked paper</h3>
                       <p>
-                        Green highlighter shows writing that earned marks, red shows writing that earned none. Each
-                        part's mark sits beside its marks box, with a note on every lost mark.
+                        Green marks the student's words that earned a mark, red marks what is wrong. Every part has a
+                        note beside it with its mark, the scheme points and the correct answer. The total is on page 1
+                        and a mark table is at the end.
                       </p>
                     </div>
                     <a className="ex-dl" href={marked.url} download={marked.name}>
@@ -2242,6 +1984,20 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
                       Download PDF
                     </a>
                   </div>
+                  {marked.transcriptUrl && (
+                    <p className="ex-marked-n">
+                      <a href={marked.transcriptUrl} download={marked.transcriptName}>
+                        Download the transcript
+                      </a>{" "}
+                      with each answer as read, its mark scheme and the marking.
+                    </p>
+                  )}
+                  {marked.checks.length > 0 && (
+                    <p className="ex-marked-n">Teacher to check: {marked.checks.join(", ")}</p>
+                  )}
+                  {marked.notes.length > 0 && (
+                    <p className="ex-marked-n">{marked.notes.join(" ")}</p>
+                  )}
                   {marked.unplaced.length > 0 && (
                     <p className="ex-marked-n">
                       Not found on the paper, so marked below only: {marked.unplaced.join(", ")}

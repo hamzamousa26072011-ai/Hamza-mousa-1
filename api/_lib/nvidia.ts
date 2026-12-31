@@ -254,6 +254,8 @@ export async function askNvidia(opts: NvidiaCallOptions): Promise<{ text: string
           break;
         }
 
+        const detail = (await res.text().catch(() => "")).slice(0, 300);
+        console.warn(`[nvidia] ${model} HTTP ${res.status}: ${detail}`);
         if (useJsonFormat && (res.status === 400 || res.status === 422)) {
           continue;
         }
@@ -262,7 +264,8 @@ export async function askNvidia(opts: NvidiaCallOptions): Promise<{ text: string
           return null;
         }
         break;
-      } catch {
+      } catch (e: any) {
+        console.warn(`[nvidia] ${model} failed: ${e?.name || ""} ${e?.message || e}`);
         break;
       }
     }
