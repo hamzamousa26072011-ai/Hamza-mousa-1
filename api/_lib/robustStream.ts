@@ -7,6 +7,7 @@
 // which asks again with `avoid` naming the models that let it down.
 import { NVIDIA_CHAT_URL, hasNvidiaImages, normalizeNvidiaMessages, resolveNvidiaApiKey, selectNvidiaModels } from "./nvidia";
 import { GEMINI_CHAT_URL, geminiBody, resolveGeminiKey, selectGeminiModels } from "./gemini";
+import { openAiFetch, resolveOpenAiKey, selectOpenAiModels } from "./openai";
 import { WORKERS_AI_TEXT_MODELS, WORKERS_AI_VISION_MODELS, workersAiBinding } from "./workersAi";
 
 const OPEN_MS = 20000; // a provider that has not started answering by then is skipped
@@ -41,6 +42,24 @@ export async function openStream(opts: RobustOptions): Promise<Opened> {
   const key = resolveNvidiaApiKey();
   const ai = workersAiBinding();
   const cfOnly = typeof opts.model === "string" && opts.model.startsWith("@cf/");
+  const oKey = resolveOpenAiKey();
+  const openai: Source[] =
+    oKey && !cfOnly
+      ? selectOpenAiModels(opts.model).map((model) => ({
+          name: model,
+          open: async () => {
+            const ctl = new AbortController();
+            const t = setTimeout(() => ctl.abort(), OPEN_MS);
+            try {
+              const r = await openAiFetch(oKey, model, opts, true, ctl.signal);
+              if (!r.ok || !r.body) throw new Error(`HTTP ${r.status} ${(await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 700)}`);
+              return r.body;
+            } finally {
+              clearTimeout(t);
+            }
+          }
+        }))
+      : [];
   const gKey = resolveGeminiKey();
   const gemini: Source[] =
     gKey && !cfOnly
@@ -99,30 +118,34 @@ export async function openStream(opts: RobustOptions): Promise<Opened> {
     : [];
   // Page images go to Cloudflare first: it reads a page in a few seconds.
   // Text goes to NVIDIA first, with one Cloudflare model next in line and the rest after.
-  // Gemini leads for both; the others stand behind it.
+  // OpenAI leads for both; the others stand behind it.
   let order: Source[] = images
-    ? [...gemini.slice(0, 3), ...cf, ...gemini.slice(3), ...nvidia]
-    : [...gemini.slice(0, 3), ...nvidia.slice(0, 1), ...cf.slice(0, 1), ...gemini.slice(3), ...nvidia.slice(1), ...cf.slice(1)];
+    ? [...openai, ...gemini.slice(0, 3), ...cf, ...gemini.slice(3), ...nvidia]
+    : [...openai, ...gemini.slice(0, 3), ...nvidia.slice(0, 1), ...cf.slice(0, 1), ...gemini.slice(3), ...nvidia.slice(1), ...cf.slice(1)];
   const avoid = new Set(Array.isArray(opts.avoid) ? opts.avoid.map(String) : []);
   const fresh = order.filter((s) => !avoid.has(s.name));
   if (fresh.length) order = fresh;
 
   const why: string[] = [];
   const deadline = Date.now() + TOTAL_MS;
+  let openAiSpent = false; // an account with no credit left says so for every model: ask once
   for (const src of order) {
     if (Date.now() > deadline) break;
+    if (openAiSpent && openai.includes(src)) continue;
     try {
       const body = await src.open();
       if (body) return { ok: true, body, model: src.name };
       why.push(`${src.name}: no stream`);
     } catch (e: any) {
-      why.push(`${src.name}: ${String(e?.message || e).slice(0, 900)}`);
+      const msg = String(e?.message || e);
+      if (openai.includes(src) && /insufficient_quota|credit_balance_exhausted|invalid_api_key|HTTP 401/.test(msg)) openAiSpent = true;
+      why.push(`${src.name}: ${msg.slice(0, 900)}`);
     }
   }
   console.warn(`[stream] no provider answered: ${why.join(" | ").slice(0, 900)}`);
   // Cloudflare's free plan gives a daily allowance; when it is spent every model there says so.
   // Free allowances: Cloudflare's is per day; Gemini's are per day and per minute, for each model.
-  const spent = (w: string) => /daily free allocation|4006|per day/i.test(w);
+  const spent = (w: string) => /daily free allocation|4006|per day|insufficient_quota|exceeded your current quota/i.test(w);
   const busy = why.some((w) => /HTTP 429/.test(w) && !spent(w));
   const quota = !busy && why.length > 0 && why.some(spent) && why.every((w) => spent(w) || /HTTP 4\d\d/.test(w));
   return { ok: false, why, quota, busy };

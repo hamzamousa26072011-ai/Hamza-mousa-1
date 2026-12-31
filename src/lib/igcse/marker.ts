@@ -376,6 +376,49 @@ export async function markPaper(inp: MarkInput): Promise<MarkOutput> {
   if (blindOuts.some((x) => !x) && second) notes.push("Part of the second, independent marking did not finish, so some marks were not double-checked.");
   let raw: any[] = first.flat();
   if (!raw.length) throw new Error("No questions could be marked. Check the mark scheme and the answer pages.");
+
+  // Answers the marking skipped: a part left blank although writing on the pages belongs to no part
+  // (or the marking gave it marks without an answer). Those parts are marked again, on their own.
+  {
+    const flatT = (t: any) => String(t ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const claimed = flatT(raw.map((q) => q?.answer || "").join(" "));
+    const loose = S.pages.flatMap((p) =>
+      p.lines.filter((l) => l.kind !== "text" && flatT(l.text).length >= 2 && !claimed.includes(flatT(l.text))).map((l) => `p${p.n}:${l.id}`)
+    );
+    const byId = new Map<string, any>(raw.filter((q) => q && q.id != null).map((q) => [normId(q.id), q]));
+    const skipped = parts.filter((p) => {
+      const q = byId.get(normId(p.id));
+      if (!q) return true;
+      if (String(q.answer || "").trim()) return false;
+      return loose.length > 0 || +q.mark > 0 || (Array.isArray(q.points) && q.points.some((x: any) => +x?.given > 0));
+    });
+    if (skipped.length) {
+      progress(`Looking again at ${skipped.length} answer${skipped.length > 1 ? "s" : ""} the first marking passed over`, 82);
+      const again = await pool(groups(skipped, 6), 4, async (g) => {
+        try {
+          return await twice(async () =>
+            json(
+              await ask({
+                system: MARK_SYS,
+                json: true,
+                messages: [
+                  {
+                    role: "user",
+                    content: `${base}\n\nPARTS TO MARK (prepared from the scheme, with the scheme's own words):\n${JSON.stringify(g)}\n\nAn earlier marking found NO answer for these parts.${loose.length ? ` Yet these lines of the student's writing were not used for any part: ${loose.slice(0, 80).join(", ")}.` : ""} Look again at the lines under each part's own printed question number, and at later pages for a continued answer. Give "answer": "" only when that space is truly empty. Mark these parts now. Return the JSON.`
+                  }
+                ]
+              })
+            )
+          );
+        } catch {
+          return null; // the first marking stands
+        }
+      });
+      const found = new Map<string, any>();
+      for (const o of again) for (const q of Array.isArray(o?.questions) ? o.questions : []) if (q && q.id != null && String(q.answer || "").trim()) found.set(normId(q.id), q);
+      if (found.size) raw = [...raw.filter((q) => !(q && q.id != null && found.has(normId(q.id)))), ...found.values()];
+    }
+  }
   let result = checkMarking(raw, parts, S.pages, stated);
   if (!second) notes.push("The second, independent marking did not finish, so the marks were not double-checked this time.");
 

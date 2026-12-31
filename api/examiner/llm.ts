@@ -2,6 +2,7 @@ import { askNvidia, hasNvidiaImages, resolveNvidiaApiKey, streamNvidia } from ".
 import { askWorkersAi } from "../_lib/workersAi";
 import { openStream } from "../_lib/robustStream";
 import { askGemini, resolveGeminiKey } from "../_lib/gemini";
+import { askOpenAi, resolveOpenAiKey } from "../_lib/openai";
 
 function getGeminiKey(): string {
   const k = resolveGeminiKey() || process.env.API_KEY || "";
@@ -65,6 +66,7 @@ export default async function handler(req: any, res: any) {
       status: "online",
       service: "Engez AI Examiner Proxy",
       nvidiaConfigured: Boolean(resolveNvidiaApiKey()),
+      openAiConfigured: Boolean(resolveOpenAiKey()),
     });
   }
 
@@ -81,6 +83,8 @@ export default async function handler(req: any, res: any) {
 
     if (typeof system === "string" && system.includes("Reply with OK")) {
       // Real ping, so the app only says "ready" when NVIDIA actually answers.
+      const oPing = await askOpenAi({ system, messages, maxTokens: 64, timeoutMs: 15000, totalMs: 20000 });
+      if (oPing?.text) return res.status(200).json({ text: "OK", provider: "openai", model: oPing.model });
       const gPing = await askGemini({ system, messages, maxTokens: 64, timeoutMs: 15000, totalMs: 20000 });
       if (gPing?.text) return res.status(200).json({ text: "OK", provider: "gemini", model: gPing.model });
       const ping = resolveNvidiaApiKey()
@@ -114,7 +118,7 @@ export default async function handler(req: any, res: any) {
         const quota = failed.quota;
         return res.status(503).json({
           error: quota
-            ? "Today's free AI allowance is used up, so this paper cannot be marked right now. It resets overnight; please try again tomorrow."
+            ? "The AI service has no allowance left, so this paper cannot be marked right now. Please try again later."
             : failed.busy
               ? "The AI is at its per-minute limit. Please wait a minute and try again."
               : "The AI marker did not answer. Please try again.",
@@ -128,7 +132,10 @@ export default async function handler(req: any, res: any) {
       return res.end();
     }
 
-    // 1. Primary: Gemini, with the worker secret `gemeni`
+    // 1. Primary: OpenAI, with the worker secret `chatgpt`
+    const o = await askOpenAi({ system, messages, model, maxTokens, temperature: json ? 0.1 : 0.5, timeoutMs: 45000, totalMs: 60000 });
+    if (o?.text) return res.status(200).json({ text: o.text, provider: "openai", model: o.model });
+    // 2. Gemini, with the worker secret `gemeni`
     const g = await askGemini({ system, messages, model, maxTokens, json: !!json, temperature: json ? 0.1 : 0.5, timeoutMs: 45000, totalMs: 60000 });
     if (g?.text) return res.status(200).json({ text: g.text, provider: "gemini", model: g.model });
 

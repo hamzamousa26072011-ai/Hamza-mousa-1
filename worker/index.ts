@@ -72,6 +72,8 @@ export default {
         (globalThis as any).__ENGEZ_NVIDEA_KEY = workerKey.trim();
       }
       if (env?.AI) (globalThis as any).__ENGEZ_AI = env.AI; // Cloudflare Workers AI binding
+      const openAiKey = env?.chatgpt || env?.CHATGPT || env?.OPENAI_API_KEY;
+      if (typeof openAiKey === "string" && openAiKey.trim()) (globalThis as any).__ENGEZ_OPENAI_KEY = openAiKey.trim();
       const geminiKey = env?.gemeni || env?.GEMENI || env?.gemini || env?.GEMINI_API_KEY;
       if (typeof geminiKey === "string" && geminiKey.trim()) (globalThis as any).__ENGEZ_GEMINI_KEY = geminiKey.trim();
       return runVercelHandler(pickHandler(url.pathname), request, ctx, API_NO_CACHE);
