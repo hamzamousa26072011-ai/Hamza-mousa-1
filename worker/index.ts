@@ -74,6 +74,10 @@ export default {
       if (env?.AI) (globalThis as any).__ENGEZ_AI = env.AI; // Cloudflare Workers AI binding
       const openAiKey = env?.chatgpt || env?.CHATGPT || env?.OPENAI_API_KEY;
       if (typeof openAiKey === "string" && openAiKey.trim()) (globalThis as any).__ENGEZ_OPENAI_KEY = openAiKey.trim();
+      const openRouterKey = env?.openroute || env?.openrouter || env?.OPENROUTER_API_KEY;
+      if (typeof openRouterKey === "string" && openRouterKey.trim()) (globalThis as any).__ENGEZ_OPENROUTER_KEY = openRouterKey.trim();
+      const apinexKey = env?.apinex || env?.APINEX_API_KEY;
+      if (typeof apinexKey === "string" && apinexKey.trim()) (globalThis as any).__ENGEZ_APINEX_KEY = apinexKey.trim();
       const geminiKey = env?.gemeni || env?.GEMENI || env?.gemini || env?.GEMINI_API_KEY;
       if (typeof geminiKey === "string" && geminiKey.trim()) (globalThis as any).__ENGEZ_GEMINI_KEY = geminiKey.trim();
       return runVercelHandler(pickHandler(url.pathname), request, ctx, API_NO_CACHE);

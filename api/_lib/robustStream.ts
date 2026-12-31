@@ -45,13 +45,13 @@ export async function openStream(opts: RobustOptions): Promise<Opened> {
   const oKey = resolveOpenAiKey();
   const openai: Source[] =
     oKey && !cfOnly
-      ? selectOpenAiModels(opts.model).map((model) => ({
+      ? selectOpenAiModels(opts.model, images).map((model) => ({
           name: model,
           open: async () => {
             const ctl = new AbortController();
             const t = setTimeout(() => ctl.abort(), OPEN_MS);
             try {
-              const r = await openAiFetch(oKey, model, opts, true, ctl.signal);
+              const r = await openAiFetch(model, opts, true, ctl.signal);
               if (!r.ok || !r.body) throw new Error(`HTTP ${r.status} ${(await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 700)}`);
               return r.body;
             } finally {
@@ -131,21 +131,22 @@ export async function openStream(opts: RobustOptions): Promise<Opened> {
   let openAiSpent = false; // an account with no credit left says so for every model: ask once
   for (const src of order) {
     if (Date.now() > deadline) break;
-    if (openAiSpent && openai.includes(src)) continue;
+    if (openAiSpent && openai.includes(src) && !src.name.endsWith(":free")) continue;
     try {
       const body = await src.open();
       if (body) return { ok: true, body, model: src.name };
       why.push(`${src.name}: no stream`);
     } catch (e: any) {
       const msg = String(e?.message || e);
-      if (openai.includes(src) && /insufficient_quota|credit_balance_exhausted|invalid_api_key|HTTP 401/.test(msg)) openAiSpent = true;
+      if (openai.includes(src) && !src.name.endsWith(":free") && /insufficient_quota|credit_balance_exhausted|invalid_api_key|billing_error|HTTP 40[12]/.test(msg) && !/in.flight/i.test(msg)) openAiSpent = true;
       why.push(`${src.name}: ${msg.slice(0, 900)}`);
+      console.warn(`[stream] ${src.name} skipped: ${msg.slice(0, 260)}`);
     }
   }
   console.warn(`[stream] no provider answered: ${why.join(" | ").slice(0, 900)}`);
   // Cloudflare's free plan gives a daily allowance; when it is spent every model there says so.
   // Free allowances: Cloudflare's is per day; Gemini's are per day and per minute, for each model.
-  const spent = (w: string) => /daily free allocation|4006|per day|insufficient_quota|exceeded your current quota/i.test(w);
+  const spent = (w: string) => /daily free allocation|4006|per day|insufficient_quota|exceeded your current quota|billing_error|HTTP 402/i.test(w);
   const busy = why.some((w) => /HTTP 429/.test(w) && !spent(w));
   const quota = !busy && why.length > 0 && why.some(spent) && why.every((w) => spent(w) || /HTTP 4\d\d/.test(w));
   return { ok: false, why, quota, busy };
