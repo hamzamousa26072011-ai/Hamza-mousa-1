@@ -5,6 +5,8 @@ import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import Tesseract from "tesseract.js";
 import { PastPaper } from "../types";
 import PageHeader from "./ui/PageHeader";
+import { isCloudAccount } from "../lib/account";
+import { PaperStop, SIGN_IN_MESSAGE, paperRefund, paperStart, paperStatus, type PaperQuota } from "../lib/aiAuth";
 import dejavuUrl from "dejavu-fonts-ttf/ttf/DejaVuSansCondensed.ttf?url";
 import dejavuBoldUrl from "dejavu-fonts-ttf/ttf/DejaVuSansCondensed-Bold.ttf?url";
 
@@ -226,6 +228,7 @@ async function llm({ system, messages, cfg, stream, onToken, json, signal }: Llm
       lastError = e;
       break;
     }
+    if (res.status === 401) throw new Error(SIGN_IN_MESSAGE);
     if (res.ok || ![429, 500, 502, 503, 529].includes(res.status)) break;
     await new Promise((r) => setTimeout(r, 800 * (i + 1)));
   }
@@ -413,7 +416,10 @@ interface ChatItem {
   isLoading?: boolean;
 }
 
-export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) {
+export default function AiScholarTab({ themeMode = "dark", currentUser, onOpenAuthModal }: AiScholarTabProps) {
+  // The AI is for signed-in people. The server checks this too; here it only decides what to show.
+  const signedIn = isCloudAccount(currentUser);
+  const [quota, setQuota] = useState<PaperQuota | null>(null);
   const isLight = themeMode === "light";
 
   // Active sub-tab: "chat" | "paper"
@@ -716,8 +722,21 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
     }
   };
 
+  useEffect(() => {
+    if (!signedIn || activeTab !== "paper") return;
+    let live = true;
+    paperStatus()
+      .then((q) => live && setQuota(q))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [signedIn, activeTab]);
+
+  const noPapersLeft = !!quota && quota.left === 0;
   const canRunCheck =
     !isCheckingPaper &&
+    !noPapersLeft &&
     answerFiles.length > 0 &&
     (markSchemeFiles.length > 0 || msText.trim().length > 0);
 
@@ -736,7 +755,12 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
       return null;
     });
 
+    let ticket = "";
     try {
+      setProgressInfo({ text: "Checking your daily papers", pct: 1 });
+      const started = await paperStart();
+      ticket = started.ticket || "";
+      setQuota(started);
       setProgressInfo({ text: "Checking connections", pct: 2 });
       const checks: [string, any][] = [["Marking", CONFIG.grade]];
       for (const [name, c] of checks) {
@@ -809,6 +833,9 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
       setGradingResult({ report: final, extractedTexts: T });
     } catch (e: any) {
       console.error(e);
+      if (e instanceof PaperStop && e.quota) setQuota(e.quota);
+      // a paper that was not marked does not count against today's papers
+      if (ticket) paperRefund(ticket).then((q) => q && setQuota(q));
       setPaperError(e?.message || "Something went wrong while checking the paper. Try again.");
       setProgressInfo(null);
     } finally {
@@ -1217,6 +1244,31 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
           font-size: 13.5px;
           resize: vertical;
           min-height: 64px;
+        }
+        #ai-examiner .ex-gate {
+          background: var(--card);
+          border: 1px solid var(--line);
+          border-radius: 16px;
+          padding: 32px 24px;
+          text-align: center;
+          max-width: 480px;
+          margin: 24px auto 0;
+        }
+        #ai-examiner .ex-gate h3 {
+          font-size: 18px;
+          font-weight: 600;
+          margin: 0 0 8px;
+        }
+        #ai-examiner .ex-gate p {
+          color: var(--mute);
+          font-size: 14px;
+          margin: 0;
+        }
+        #ai-examiner .ex-quota {
+          color: var(--mute);
+          font-size: 13.5px;
+          margin: 12px 0 0;
+          text-align: center;
         }
         #ai-examiner .ex-run {
           margin-top: 16px;
@@ -1650,7 +1702,17 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
       />
 
       {/* PANEL 1: CHATBOT */}
-      {activeTab === "chat" && (
+      {!signedIn && (
+        <div className="ex-gate">
+          <h3>Sign in to use the tutor</h3>
+          <p>The chat and paper marking are for signed-in students. Sign in with your Google account to continue.</p>
+          <button type="button" className="ex-run" style={{ marginTop: 16 }} onClick={() => onOpenAuthModal?.()}>
+            Sign in
+          </button>
+        </div>
+      )}
+
+      {signedIn && activeTab === "chat" && (
         <div id="p-chat">
           <div
             className={`ex-chat ${isChatDrag ? "drag" : ""}`}
@@ -1823,7 +1885,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
       )}
 
       {/* PANEL 2: PAPER CORRECTION */}
-      {activeTab === "paper" && (
+      {signedIn && activeTab === "paper" && (
         <div id="p-paper">
           <div className="ex-zones">
             {/* Drop Zone A: Your answers */}
@@ -1938,6 +2000,14 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
           >
             {isCheckingPaper ? "Checking paper..." : "Check paper"}
           </button>
+
+          {quota && quota.limit != null && (
+            <p className="ex-quota" id="quota">
+              {quota.left === 0
+                ? `You have marked ${quota.limit} papers today, which is the daily limit. You can mark more tomorrow.`
+                : `${quota.left} of ${quota.limit} papers left today`}
+            </p>
+          )}
 
           {progressInfo && (
             <div className="ex-prog" id="prog">

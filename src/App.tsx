@@ -2502,7 +2502,7 @@ export default function App() {
         )}
 
         <AuthModal
-          isVisible={!isAuthLoading && (!currentUser ? !dismissedOnboarding && landingPassed : signInRequested && !!currentUser.isAnonymous)}
+          isVisible={!isAuthLoading && (!currentUser ? !dismissedOnboarding && landingPassed : signInRequested && !isCloudAccount(currentUser))}
           onClose={currentUser ? () => setSignInRequested(false) : undefined}
           authMethod={authMethod}
           setAuthMethod={setAuthMethod}

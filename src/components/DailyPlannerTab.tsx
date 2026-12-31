@@ -391,6 +391,10 @@ export default function DailyPlannerTab({
       });
 
       if (!response.ok) {
+        if (response.status === 401) {
+          addAsStandardTask("Sign in with your Google account to use the AI planner. It was added as a single task.");
+          return;
+        }
         throw new Error(`Server returned HTTP ${response.status}`);
       }
 
@@ -487,6 +491,18 @@ export default function DailyPlannerTab({
         })
       });
 
+      if (response.status === 401) {
+        setChatMessages((prev) => [
+          ...prev,
+          {
+            id: `assistant_${Date.now()}`,
+            role: "assistant",
+            content: "Sign in with your Google account to use the planner coach.",
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          }
+        ]);
+        return;
+      }
       if (!response.ok) throw new Error("Planner chat failed");
 
       const data = await response.json();

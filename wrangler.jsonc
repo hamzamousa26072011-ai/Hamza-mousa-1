@@ -15,5 +15,6 @@
     { "pattern": "www.engeznafsak.com", "custom_domain": true }
   ],
   "ai": { "binding": "AI" },
+  "kv_namespaces": [{ "binding": "USAGE", "id": "f28f1d175165435e8f264ffcb5cf898a", "preview_id": "1026812ac54441909af52b6bad6a26ee" }],
   "observability": { "enabled": true }
 }

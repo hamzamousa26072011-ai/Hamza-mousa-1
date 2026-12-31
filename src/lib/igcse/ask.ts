@@ -60,7 +60,7 @@ export async function askMarker(o: AskOptions): Promise<string> {
       model = res.headers.get("x-engez-model") || "";
       if (!res.ok) {
         const j: any = await res.json().catch(() => ({}));
-        if (j?.reason === "quota") throw new FatalAskError(j.error);
+        if (j?.reason === "quota" || res.status === 401) throw new FatalAskError(j.error || "Sign in to use the AI features.");
         if (j?.reason === "busy") busy = true;
         throw new Error(j?.error || `The marking service answered with an error (${res.status}).`);
       }

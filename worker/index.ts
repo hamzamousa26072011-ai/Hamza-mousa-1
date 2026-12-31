@@ -2,6 +2,7 @@
 // Static files (dist/) are served by Workers Assets; this Worker only runs for
 // /api/* and /__/auth/*, reproducing the routing that vercel.json gave on Vercel.
 import { runVercelHandler, type VercelHandler } from "./vercel-adapter";
+import { aiGate } from "./aiGate";
 
 import aiPlanTasks from "../api/ai/plan-tasks";
 import aiPlannerChat from "../api/ai/planner-chat";
@@ -67,6 +68,9 @@ export default {
     }
 
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+      // AI routes are for signed-in people only; paper marking is counted per day.
+      const stopped = await aiGate(request, env, url.pathname);
+      if (stopped) return stopped;
       const workerKey = env?.nvidea || env?.NVIDEA || env?.NVIDIA_API_KEY;
       if (typeof workerKey === "string" && workerKey.trim()) {
         (globalThis as any).__ENGEZ_NVIDEA_KEY = workerKey.trim();
