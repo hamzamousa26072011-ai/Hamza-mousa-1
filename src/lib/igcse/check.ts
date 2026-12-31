@@ -85,12 +85,12 @@ function covered(quote: string, answer: string): number {
 }
 
 /** Word boxes of a line as the model counts its words (its own transcription). */
-function wordGeom(p: StudentPage, id: string): { text: string[]; boxes: Box[] } | null {
+function wordGeom(p: StudentPage, id: string): { text: string[]; boxes: Box[]; line: Box } | null {
   const l = p.lines.find((x) => x.id === id);
   if (!l) return null;
-  if (l.kind === "text") return { text: l.wordText || [], boxes: l.words };
+  if (l.kind === "text") return { text: l.wordText || [], boxes: l.words, line: l.box };
   const text = l.text.split(/\s+/).filter(Boolean);
-  if (!text.length || text.length === l.words.length) return { text, boxes: text.length ? l.words : [l.box] };
+  if (!text.length || text.length === l.words.length) return { text, boxes: text.length ? l.words : [l.box], line: l.box };
   // counts differ: share the line out by characters
   const total = text.reduce((a, w) => a + w.length + 1, 0);
   const [x0, y0, x1, y1] = l.box;
@@ -100,7 +100,7 @@ function wordGeom(p: StudentPage, id: string): { text: string[]; boxes: Box[] } 
     c += w.length + 1;
     return [a, y0, x0 + ((x1 - x0) * (c - 1)) / total, y1] as Box;
   });
-  return { text, boxes };
+  return { text, boxes, line: l.box };
 }
 
 type Sel = { page: number; line: string; idx: Set<number> } | { page: number; box: Box };
@@ -333,7 +333,12 @@ function toHits(sels: { sel: Sel; red: boolean }[], red: boolean, pages: Student
     const flush = () => {
       if (!run.length) return;
       const bs = run.map((i) => g.boxes[i]).filter(Boolean);
-      if (bs.length) rects.push([Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))]);
+      if (bs.length) {
+        // a run that starts or ends the line reaches the line's own edge, so no ink is left out
+        const x0 = run[0] === 0 ? g.line[0] : Math.min(...bs.map((b) => b[0]));
+        const x1 = run[run.length - 1] === g.boxes.length - 1 ? g.line[2] : Math.max(...bs.map((b) => b[2]));
+        rects.push([x0, Math.min(g.line[1], ...bs.map((b) => b[1])), x1, Math.max(g.line[3], ...bs.map((b) => b[3]))]);
+      }
       run = [];
     };
     for (const i of idx) {

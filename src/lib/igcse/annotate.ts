@@ -58,7 +58,7 @@ export function noteOf(q: Part): Block[] {
     const n = got.length;
     const implied = got.some((p) => p.implied);
     add(
-      q.any_of
+      q.any_of && q.any_of < pts.length
         ? `Correct. The student states ${n} valid mark scheme point${n > 1 ? "s" : ""} (${q.any_of} needed):`
         : implied
         ? "Correct. The answer earns all the mark scheme points:"

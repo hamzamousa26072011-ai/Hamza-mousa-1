@@ -71,6 +71,7 @@ export default {
       if (typeof workerKey === "string" && workerKey.trim()) {
         (globalThis as any).__ENGEZ_NVIDEA_KEY = workerKey.trim();
       }
+      if (env?.AI) (globalThis as any).__ENGEZ_AI = env.AI; // Cloudflare Workers AI binding
       return runVercelHandler(pickHandler(url.pathname), request, ctx, API_NO_CACHE);
     }
 

@@ -14,5 +14,6 @@
     { "pattern": "engeznafsak.com", "custom_domain": true },
     { "pattern": "www.engeznafsak.com", "custom_domain": true }
   ],
+  "ai": { "binding": "AI" },
   "observability": { "enabled": true }
 }

@@ -1,4 +1,5 @@
 import { askNvidia, hasNvidiaImages, resolveNvidiaApiKey, streamNvidia } from "../_lib/nvidia";
+import { askWorkersAi } from "../_lib/workersAi";
 
 function getGeminiKey(): string {
   const k = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.API_KEY || "";
@@ -82,12 +83,16 @@ export default async function handler(req: any, res: any) {
         ? await askNvidia({ system, messages, maxTokens: 256, timeoutMs: 30000, totalMs: 45000 })
         : null;
       if (ping?.text) return res.status(200).json({ text: "OK", provider: "nvidia", model: ping.model });
+      const cfPing = await askWorkersAi({ system, messages, maxTokens: 64, totalMs: 30000 });
+      if (cfPing?.text) return res.status(200).json({ text: "OK", provider: "workers-ai", model: cfPing.model });
       return res.status(503).json({ error: "The AI marker is not answering right now." });
     }
 
     // 1. Primary: NVIDIA NIM API via server-side `nvidea` secret
     const nvidiaKey = resolveNvidiaApiKey();
-    if (nvidiaKey) {
+    const images = hasNvidiaImages(messages);
+    const cfOnly = typeof model === "string" && model.startsWith("@cf/");
+    if (nvidiaKey && !cfOnly) {
       if (stream) {
         const nvStream = await streamNvidia({
           key: nvidiaKey,
@@ -122,7 +127,8 @@ export default async function handler(req: any, res: any) {
           maxTokens,
           temperature: json ? 0.1 : 0.5,
           timeoutMs: json ? 55000 : 45000,
-          totalMs: json ? 115000 : 70000,
+          // Page images leave time for the Cloudflare reader below if NVIDIA's image models fail.
+          totalMs: images ? 45000 : json ? 115000 : 70000,
         });
         if (nvRes?.text) {
           return res.status(200).json({ text: nvRes.text, provider: "nvidia", model: nvRes.model });
@@ -130,7 +136,27 @@ export default async function handler(req: any, res: any) {
       }
     }
 
-    // 2. Secondary fallback: Gemini API if configured
+    // 2. Backup: Cloudflare Workers AI on the site's own account (reads images too)
+    const cf = await askWorkersAi({
+      system,
+      messages,
+      model,
+      json: !!json,
+      maxTokens,
+      temperature: json ? 0.1 : 0.5,
+      totalMs: json || images ? 100000 : 50000,
+    });
+    if (cf?.text) {
+      if (stream) {
+        res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+        res.write(`data: ${JSON.stringify({ text: cf.text })}\n\n`);
+        res.write("data: [DONE]\n\n");
+        return res.end();
+      }
+      return res.status(200).json({ text: cf.text, provider: "workers-ai", model: cf.model });
+    }
+
+    // 3. Further fallback: Gemini API if configured
     const geminiKey = getGeminiKey();
     // Gemini here is text-only, so it cannot stand in when the request carries page images.
     if (geminiKey && !hasNvidiaImages(messages)) {
