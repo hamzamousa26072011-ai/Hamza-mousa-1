@@ -1,9 +1,10 @@
 import { askNvidia, hasNvidiaImages, resolveNvidiaApiKey, streamNvidia } from "../_lib/nvidia";
 import { askWorkersAi } from "../_lib/workersAi";
 import { openStream } from "../_lib/robustStream";
+import { askGemini, resolveGeminiKey } from "../_lib/gemini";
 
 function getGeminiKey(): string {
-  const k = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.API_KEY || "";
+  const k = resolveGeminiKey() || process.env.API_KEY || "";
   if (typeof k === "string" && k.trim().length > 15 && !k.startsWith("AQ.") && !k.startsWith("sk-")) {
     return k.trim();
   }
@@ -80,6 +81,8 @@ export default async function handler(req: any, res: any) {
 
     if (typeof system === "string" && system.includes("Reply with OK")) {
       // Real ping, so the app only says "ready" when NVIDIA actually answers.
+      const gPing = await askGemini({ system, messages, maxTokens: 64, timeoutMs: 15000, totalMs: 20000 });
+      if (gPing?.text) return res.status(200).json({ text: "OK", provider: "gemini", model: gPing.model });
       const ping = resolveNvidiaApiKey()
         ? await askNvidia({ system, messages, maxTokens: 256, timeoutMs: 30000, totalMs: 45000 })
         : null;
@@ -107,13 +110,15 @@ export default async function handler(req: any, res: any) {
         return res.end();
       }
       if (json) {
-        const failed = out as { why: string[]; quota: boolean };
-        const quota = failed.quota && hasNvidiaImages(messages);
+        const failed = out as { why: string[]; quota: boolean; busy: boolean };
+        const quota = failed.quota;
         return res.status(503).json({
           error: quota
-            ? "The handwriting reader has used up today's free allowance, so handwritten pages cannot be read until it resets at midnight UTC. Typed answers can still be marked."
-            : "The AI marker did not answer. Please try again.",
-          reason: quota ? "quota" : "down",
+            ? "Today's free AI allowance is used up, so this paper cannot be marked right now. It resets overnight; please try again tomorrow."
+            : failed.busy
+              ? "The AI is at its per-minute limit. Please wait a minute and try again."
+              : "The AI marker did not answer. Please try again.",
+          reason: quota ? "quota" : failed.busy ? "busy" : "down",
           detail: failed.why
         });
       }
@@ -123,7 +128,11 @@ export default async function handler(req: any, res: any) {
       return res.end();
     }
 
-    // 1. Primary: NVIDIA NIM API via server-side `nvidea` secret
+    // 1. Primary: Gemini, with the worker secret `gemeni`
+    const g = await askGemini({ system, messages, model, maxTokens, json: !!json, temperature: json ? 0.1 : 0.5, timeoutMs: 45000, totalMs: 60000 });
+    if (g?.text) return res.status(200).json({ text: g.text, provider: "gemini", model: g.model });
+
+    // 2. NVIDIA NIM API via server-side `nvidea` secret
     const nvidiaKey = resolveNvidiaApiKey();
     const images = hasNvidiaImages(messages);
     const cfOnly = typeof model === "string" && model.startsWith("@cf/");

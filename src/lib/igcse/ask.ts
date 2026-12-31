@@ -17,7 +17,8 @@ export interface AskOptions {
 const HEADERS_MS = 80000; // the server may try several providers before one starts
 const IDLE_MS = 30000; // nothing at all arriving
 const TEXT_MS = 100000; // models that think first must start writing by then
-const TRIES = 4;
+const TRIES = 5;
+const BUSY_WAIT_MS = 13000; // the free tier counts requests per minute
 
 /** An error that asking again cannot fix (today's free allowance is spent, for example). */
 export class FatalAskError extends Error {
@@ -26,10 +27,11 @@ export class FatalAskError extends Error {
 
 export async function askMarker(o: AskOptions): Promise<string> {
   const avoid: string[] = [];
-  let last: any = null;
+  let last: any = null, busy = false;
   for (let attempt = 0; attempt < TRIES; attempt++) {
     if (o.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    if (attempt) await new Promise((r) => setTimeout(r, 700 * attempt));
+    if (attempt) await new Promise((r) => setTimeout(r, busy ? BUSY_WAIT_MS : 700 * attempt));
+    busy = false;
     const ctl = new AbortController();
     const stop = () => ctl.abort();
     o.signal?.addEventListener("abort", stop);
@@ -59,6 +61,7 @@ export async function askMarker(o: AskOptions): Promise<string> {
       if (!res.ok) {
         const j: any = await res.json().catch(() => ({}));
         if (j?.reason === "quota") throw new FatalAskError(j.error);
+        if (j?.reason === "busy") busy = true;
         throw new Error(j?.error || `The marking service answered with an error (${res.status}).`);
       }
       if (!res.body || (res.headers.get("content-type") || "").includes("application/json")) {

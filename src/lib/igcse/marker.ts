@@ -211,6 +211,12 @@ export async function markPaper(inp: MarkInput): Promise<MarkOutput> {
   });
   const [, schs] = await Promise.all([readingP, schemeP]);
   const listing = studentText(S.pages);
+  // Sections that list no parts are the scheme's general rules (units, error carried forward,
+  // what the codes mean). They apply to every part, so they go with every marking request.
+  const guidance = msChunks
+    .filter((_, i) => !(Array.isArray(schs[i]?.parts) && schs[i].parts.length))
+    .join("\n\n")
+    .slice(0, 5000);
   const sch = { paper: schs.map((x) => x?.paper).find((x) => x && (x.code || x.subject || x.board)) || {}, parts: schs.flatMap((x) => (Array.isArray(x?.parts) ? x.parts : [])) };
   const scheme: SchemePart[] = (Array.isArray(sch.parts) ? sch.parts : [])
     .filter((p: any) => p && p.id != null && +p.max > 0)
@@ -246,7 +252,7 @@ export async function markPaper(inp: MarkInput): Promise<MarkOutput> {
 
   // 4. mark, and mark again blind, at the same time
   // Each request carries only its own parts (with their scheme text), not the whole mark scheme.
-  const base = `BOARD: ${paper.board ? BOARD_NAME[paper.board] : "unknown"}\n\nBOARD RULES:\n${rulesFinal}\n\nSTUDENT'S PAGES (labelled lines):\n${listing}`;
+  const base = `BOARD: ${paper.board ? BOARD_NAME[paper.board] : "unknown"}\n\nBOARD RULES:\n${rulesFinal}${guidance ? `\n\nTHE MARK SCHEME'S GENERAL RULES (they apply to every part):\n${guidance}` : ""}\n\nSTUDENT'S PAGES (labelled lines):\n${listing}`;
   const gs = groups(parts, 6);
   let done = 0;
   const step = () => progress(`Marking point by point, twice (${done} of ${gs.length * 2} markings done)`, 50 + Math.round((done / (gs.length * 2)) * 32));

@@ -6,6 +6,7 @@
 // Stalls, empty answers and cut-off answers are noticed by the browser (src/lib/igcse/ask.ts),
 // which asks again with `avoid` naming the models that let it down.
 import { NVIDIA_CHAT_URL, hasNvidiaImages, normalizeNvidiaMessages, resolveNvidiaApiKey, selectNvidiaModels } from "./nvidia";
+import { GEMINI_CHAT_URL, geminiBody, resolveGeminiKey, selectGeminiModels } from "./gemini";
 import { WORKERS_AI_TEXT_MODELS, WORKERS_AI_VISION_MODELS, workersAiBinding } from "./workersAi";
 
 const OPEN_MS = 20000; // a provider that has not started answering by then is skipped
@@ -23,7 +24,7 @@ export interface RobustOptions {
 
 export type Opened =
   | { ok: true; body: ReadableStream<Uint8Array>; model: string }
-  | { ok: false; why: string[]; quota: boolean };
+  | { ok: false; why: string[]; quota: boolean; busy: boolean };
 
 type Source = { name: string; open: () => Promise<ReadableStream<Uint8Array> | null> };
 
@@ -40,6 +41,29 @@ export async function openStream(opts: RobustOptions): Promise<Opened> {
   const key = resolveNvidiaApiKey();
   const ai = workersAiBinding();
   const cfOnly = typeof opts.model === "string" && opts.model.startsWith("@cf/");
+  const gKey = resolveGeminiKey();
+  const gemini: Source[] =
+    gKey && !cfOnly
+      ? selectGeminiModels(opts.model).map((model) => ({
+          name: model,
+          open: async () => {
+            const ctl = new AbortController();
+            const t = setTimeout(() => ctl.abort(), OPEN_MS);
+            try {
+              const r = await fetch(GEMINI_CHAT_URL, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${gKey}`, "Content-Type": "application/json", Accept: "text/event-stream" },
+                body: geminiBody(model, opts, true),
+                signal: ctl.signal
+              });
+              if (!r.ok || !r.body) throw new Error(`HTTP ${r.status} ${(await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 700)}`);
+              return r.body;
+            } finally {
+              clearTimeout(t);
+            }
+          }
+        }))
+      : [];
 
   const nvidia: Source[] =
     key && !cfOnly
@@ -75,7 +99,10 @@ export async function openStream(opts: RobustOptions): Promise<Opened> {
     : [];
   // Page images go to Cloudflare first: it reads a page in a few seconds.
   // Text goes to NVIDIA first, with one Cloudflare model next in line and the rest after.
-  let order: Source[] = images ? [...cf, ...nvidia] : [...nvidia.slice(0, 1), ...cf.slice(0, 1), ...nvidia.slice(1), ...cf.slice(1)];
+  // Gemini leads for both; the others stand behind it.
+  let order: Source[] = images
+    ? [...gemini.slice(0, 3), ...cf, ...gemini.slice(3), ...nvidia]
+    : [...gemini.slice(0, 3), ...nvidia.slice(0, 1), ...cf.slice(0, 1), ...gemini.slice(3), ...nvidia.slice(1), ...cf.slice(1)];
   const avoid = new Set(Array.isArray(opts.avoid) ? opts.avoid.map(String) : []);
   const fresh = order.filter((s) => !avoid.has(s.name));
   if (fresh.length) order = fresh;
@@ -89,11 +116,14 @@ export async function openStream(opts: RobustOptions): Promise<Opened> {
       if (body) return { ok: true, body, model: src.name };
       why.push(`${src.name}: no stream`);
     } catch (e: any) {
-      why.push(`${src.name}: ${String(e?.message || e).slice(0, 160)}`);
+      why.push(`${src.name}: ${String(e?.message || e).slice(0, 900)}`);
     }
   }
   console.warn(`[stream] no provider answered: ${why.join(" | ").slice(0, 900)}`);
   // Cloudflare's free plan gives a daily allowance; when it is spent every model there says so.
-  const quota = why.some((w) => /daily free allocation|4006/.test(w));
-  return { ok: false, why, quota };
+  // Free allowances: Cloudflare's is per day; Gemini's are per day and per minute, for each model.
+  const spent = (w: string) => /daily free allocation|4006|per day/i.test(w);
+  const busy = why.some((w) => /HTTP 429/.test(w) && !spent(w));
+  const quota = !busy && why.length > 0 && why.some(spent) && why.every((w) => spent(w) || /HTTP 4\d\d/.test(w));
+  return { ok: false, why, quota, busy };
 }
