@@ -1,0 +1,99 @@
+// Opens a streamed model answer and hands the provider's own stream back untouched.
+//
+// The worker runs on Cloudflare's free plan, which allows about 10 ms of CPU per request, so it
+// must not read the answer chunk by chunk: the stream is returned as the response body and the
+// runtime relays it natively. All this file does is pick a provider that starts answering.
+// Stalls, empty answers and cut-off answers are noticed by the browser (src/lib/igcse/ask.ts),
+// which asks again with `avoid` naming the models that let it down.
+import { NVIDIA_CHAT_URL, hasNvidiaImages, normalizeNvidiaMessages, resolveNvidiaApiKey, selectNvidiaModels } from "./nvidia";
+import { WORKERS_AI_TEXT_MODELS, WORKERS_AI_VISION_MODELS, workersAiBinding } from "./workersAi";
+
+const OPEN_MS = 20000; // a provider that has not started answering by then is skipped
+const TOTAL_MS = 70000;
+
+export interface RobustOptions {
+  system?: string;
+  messages: any[];
+  model?: string;
+  maxTokens?: number;
+  temperature?: number;
+  /** Models the browser already tried without success in this job. */
+  avoid?: string[];
+}
+
+export type Opened =
+  | { ok: true; body: ReadableStream<Uint8Array>; model: string }
+  | { ok: false; why: string[]; quota: boolean };
+
+type Source = { name: string; open: () => Promise<ReadableStream<Uint8Array> | null> };
+
+const timeout = (ms: number) => new Promise<never>((_, rej) => setTimeout(() => rej(new Error("no answer in time")), ms));
+
+export async function openStream(opts: RobustOptions): Promise<Opened> {
+  const images = hasNvidiaImages(opts.messages);
+  const messages = normalizeNvidiaMessages(opts.system, opts.messages);
+  const max_tokens = Math.min(Number(opts.maxTokens) || 4096, 8192);
+  // NVIDIA's text models think before they write, and the thinking counts against the same
+  // limit, so they get twice the room: otherwise a long answer is cut off half way.
+  const nvidia_max = images ? max_tokens : Math.min(max_tokens * 2, 16384);
+  const temperature = opts.temperature ?? 0.2;
+  const key = resolveNvidiaApiKey();
+  const ai = workersAiBinding();
+  const cfOnly = typeof opts.model === "string" && opts.model.startsWith("@cf/");
+
+  const nvidia: Source[] =
+    key && !cfOnly
+      ? selectNvidiaModels(images, opts.model).map((model) => ({
+          name: model,
+          open: async () => {
+            const ctl = new AbortController();
+            const t = setTimeout(() => ctl.abort(), OPEN_MS);
+            try {
+              const r = await fetch(NVIDIA_CHAT_URL, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "text/event-stream" },
+                body: JSON.stringify({ model, messages, max_tokens: nvidia_max, temperature, stream: true }),
+                signal: ctl.signal
+              });
+              if (!r.ok || !r.body) throw new Error(`HTTP ${r.status} ${(await r.text().catch(() => "")).slice(0, 120)}`);
+              return r.body;
+            } finally {
+              clearTimeout(t); // once it has started, the stream is left alone
+            }
+          }
+        }))
+      : [];
+  const cfModels = [...new Set([...(cfOnly ? [opts.model as string] : []), ...(images ? WORKERS_AI_VISION_MODELS : WORKERS_AI_TEXT_MODELS)])];
+  const cf: Source[] = ai
+    ? cfModels.map((model) => ({
+        name: model,
+        open: async () => {
+          const out = await Promise.race([ai.run(model, { messages, max_tokens, temperature, stream: true }), timeout(OPEN_MS)]);
+          return out && typeof (out as any).getReader === "function" ? (out as ReadableStream<Uint8Array>) : null;
+        }
+      }))
+    : [];
+  // Page images go to Cloudflare first: it reads a page in a few seconds.
+  // Text goes to NVIDIA first, with one Cloudflare model next in line and the rest after.
+  let order: Source[] = images ? [...cf, ...nvidia] : [...nvidia.slice(0, 1), ...cf.slice(0, 1), ...nvidia.slice(1), ...cf.slice(1)];
+  const avoid = new Set(Array.isArray(opts.avoid) ? opts.avoid.map(String) : []);
+  const fresh = order.filter((s) => !avoid.has(s.name));
+  if (fresh.length) order = fresh;
+
+  const why: string[] = [];
+  const deadline = Date.now() + TOTAL_MS;
+  for (const src of order) {
+    if (Date.now() > deadline) break;
+    try {
+      const body = await src.open();
+      if (body) return { ok: true, body, model: src.name };
+      why.push(`${src.name}: no stream`);
+    } catch (e: any) {
+      why.push(`${src.name}: ${String(e?.message || e).slice(0, 160)}`);
+    }
+  }
+  console.warn(`[stream] no provider answered: ${why.join(" | ").slice(0, 900)}`);
+  // Cloudflare's free plan gives a daily allowance; when it is spent every model there says so.
+  const quota = why.some((w) => /daily free allocation|4006/.test(w));
+  return { ok: false, why, quota };
+}

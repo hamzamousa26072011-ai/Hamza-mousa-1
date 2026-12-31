@@ -3,16 +3,21 @@
 // it reads page images, which matters when NVIDIA's image models are down.
 import { hasNvidiaImages, normalizeNvidiaMessages } from "./nvidia";
 
-/** Models that read images as well as text, best first. */
+/** Models that read page images, fastest accurate reader first (about 3 s a page, even six at once). */
 export const WORKERS_AI_VISION_MODELS = [
-  "@cf/google/gemma-4-26b-a4b-it",
   "@cf/meta/llama-4-scout-17b-16e-instruct",
-  "@cf/qwen/qwen3.8-27b",
+  "@cf/google/gemma-4-26b-a4b-it",
   "@cf/mistralai/mistral-small-3.1-24b-instruct",
+  "@cf/qwen/qwen3.8-27b",
 ];
 
-/** Text-only requests can use the same models. */
-export const WORKERS_AI_TEXT_MODELS = WORKERS_AI_VISION_MODELS;
+/** For text (marking, chat): the most careful first. */
+export const WORKERS_AI_TEXT_MODELS = [
+  "@cf/google/gemma-4-26b-a4b-it",
+  "@cf/meta/llama-4-scout-17b-16e-instruct",
+  "@cf/mistralai/mistral-small-3.1-24b-instruct",
+  "@cf/qwen/qwen3.8-27b",
+];
 
 export function workersAiBinding(): any {
   const ai = (globalThis as any).__ENGEZ_AI;

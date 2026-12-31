@@ -27,10 +27,40 @@ export interface MarkOutput {
   notes: string[];
 }
 
+/** The first complete {...} in a model's answer, whatever it wrote before or after it. */
+function firstObject(s: string): string | null {
+  const a = s.indexOf("{");
+  if (a < 0) return null;
+  let depth = 0, str = false, esc = false;
+  for (let i = a; i < s.length; i++) {
+    const c = s[i];
+    if (str) {
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') str = false;
+    } else if (c === '"') str = true;
+    else if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) return s.slice(a, i + 1);
+  }
+  return null;
+}
+
 const json = (s: string) => {
   const a = s.indexOf("{"), b = s.lastIndexOf("}");
-  if (a < 0 || b < a) throw new Error("The marker did not return a result.");
-  return JSON.parse(s.slice(a, b + 1));
+  if (a < 0 || b < a) throw new Error(`The marker did not return a result: ${s.slice(0, 200)}`);
+  // the usual slips: a comma before a closing bracket, or a raw line break inside a string
+  const tidy = (t: string) => t.replace(/,\s*([}\]])/g, "$1").replace(/[\u0000-\u001f]+/g, " ");
+  const tries = [firstObject(s), s.slice(a, b + 1)].filter(Boolean) as string[];
+  let last: any;
+  for (const t of tries)
+    for (const v of [t, tidy(t)]) {
+      try {
+        return JSON.parse(v);
+      } catch (e) {
+        last = e;
+      }
+    }
+  throw last;
 };
 
 async function pool<T, R>(items: T[], n: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]> {
@@ -47,26 +77,17 @@ async function pool<T, R>(items: T[], n: number, fn: (item: T, i: number) => Pro
   return r;
 }
 
+/** Runs a step, and again (up to three times in all) when the answer comes back unusable. */
 async function twice<T>(f: () => Promise<T>): Promise<T> {
-  try {
-    return await f();
-  } catch {
-    await new Promise((r) => setTimeout(r, 1200));
-    return f();
-  }
-}
-
-async function patient<T>(f: () => Promise<T>): Promise<T> {
-  let last: any;
-  for (const wait of [0, 3000, 8000]) {
-    if (wait) await new Promise((r) => setTimeout(r, wait));
+  for (let i = 0; ; i++) {
     try {
       return await f();
     } catch (e) {
-      last = e;
+      if ((e as any)?.fatal || i >= 2) throw e;
+      console.warn("[marker] retrying after:", String((e as any)?.message || e).slice(0, 400));
+      await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
     }
   }
-  throw last;
 }
 
 /** Transcribes every labelled line of writing on one page. */
@@ -77,9 +98,7 @@ async function readPage(p: StudentPage, ask: Ask) {
   const list = ink
     .map((l) => `${l.id} [${pos(l.box[0], p.wPt)},${pos(l.box[1], p.hPt)},${pos(l.box[2], p.wPt)},${pos(l.box[3], p.hPt)}]${l.kind === "drawing" ? " drawing" : ""}`)
     .join("\n");
-  const got = json(
-    await patient(() =>
-      ask({
+  const got = await twice(async () => json(await ask({
         system: READ_SYS,
         json: true,
         vision: true,
@@ -128,7 +147,7 @@ export async function markPaper(inp: MarkInput): Promise<MarkOutput> {
   const M = await prepareScheme(inp.schemeFiles);
   const msPages: string[] = [];
   let k = 0;
-  await pool(M.pages, 2, async (pg, i) => {
+  await pool(M.pages, 4, async (pg, i) => {
     msPages[i] = pg.text || (pg.img ? await inp.readImage(pg.img, pg.label) : "");
     k++;
     progress(`Reading the mark scheme, page ${k} of ${M.pages.length}`, 13 + Math.round((k / Math.max(1, M.pages.length)) * 7));
@@ -144,43 +163,55 @@ export async function markPaper(inp: MarkInput): Promise<MarkOutput> {
   const board: Board | null = idM.board || idP.board;
   const rules = board ? BOARD_RULES[board] : `The exam board could not be identified. Follow the mark scheme's own instructions first; otherwise use these Cambridge rules.\n${BOARD_RULES.cambridge}`;
 
-  // 2. read the writing
+  // 2. read the writing, and at the same time 3. read the scheme, before any answer
   const toRead = S.pages.filter((p) => p.lines.some((l) => l.kind !== "text"));
-  let r = 0;
-  await pool(toRead, 2, async (p) => {
+  let r = 0, sc = 0;
+  // the scheme goes a few pages at a time, so each answer is short and they run side by side
+  const msChunks: string[] = [];
+  for (const t of [...msPages.map((t, i) => (t.trim() ? `[${M.pages[i].label}]\n${t}` : "")), inp.schemeText.trim()].filter(Boolean)) {
+    const last = msChunks.length - 1;
+    if (last >= 0 && msChunks[last].length + t.length < 5000) msChunks[last] += "\n\n" + t;
+    else msChunks.push(t.slice(0, 30000));
+  }
+  const show = () =>
+    progress(
+      `Reading the writing (${r} of ${toRead.length} pages) and the mark scheme (${sc} of ${msChunks.length} sections)`,
+      20 + Math.round(((r + sc) / Math.max(1, toRead.length + msChunks.length)) * 30)
+    );
+  show();
+  const readingP = pool(toRead, 4, async (p) => {
     try {
       await readPage(p, ask);
-    } catch {
+    } catch (e) {
+      if ((e as any)?.fatal) throw e;
       // Marking writing that could not be read would mislead the student, so stop here.
       throw new Error(
         `The handwriting reader is not answering right now, so page ${p.n} could not be read and the paper was not marked. Please try again in a few minutes.`
       );
     }
     r++;
-    progress(`Reading the student's writing, page ${r} of ${toRead.length}`, 20 + Math.round((r / Math.max(1, toRead.length)) * 25));
+    show();
   });
+  const schemeP = pool(msChunks, 4, async (text, i) => {
+    const out = await twice(async () => json(await ask({
+          system: SCHEME_SYS,
+          json: true,
+          messages: [
+            {
+              role: "user",
+              content: `BOARD RULES:\n${rules}\n\nMARK SCHEME (section ${i + 1} of ${msChunks.length}; list only the parts whose marking points appear in this section, and return "parts": [] if it holds only general guidance):\n${text}\n\nReturn the JSON now.`
+            }
+          ]
+        })
+      )
+    );
+    sc++;
+    show();
+    return out;
+  });
+  const [, schs] = await Promise.all([readingP, schemeP]);
   const listing = studentText(S.pages);
-  const printed = S.pages
-    .map((p) => p.lines.filter((l) => l.kind === "text").map((l) => l.text).join("\n"))
-    .join("\n")
-    .slice(0, 30000);
-
-  // 3. the scheme, before any answer
-  progress("Reading the mark scheme part by part", 47);
-  const sch = json(
-    await twice(() =>
-      ask({
-        system: SCHEME_SYS,
-        json: true,
-        messages: [
-          {
-            role: "user",
-            content: `BOARD RULES:\n${rules}\n\nMARK SCHEME:\n${msText.slice(0, 60000)}\n\n${printed ? `PRINTED QUESTIONS (from the question paper, for the part ids and marks; no answers here):\n${printed}\n\n` : ""}${idP.total ? `The question paper states a total of ${idP.total} marks.\n\n` : ""}Return the JSON now.`
-          }
-        ]
-      })
-    )
-  );
+  const sch = { paper: schs.map((x) => x?.paper).find((x) => x && (x.code || x.subject || x.board)) || {}, parts: schs.flatMap((x) => (Array.isArray(x?.parts) ? x.parts : [])) };
   const scheme: SchemePart[] = (Array.isArray(sch.parts) ? sch.parts : [])
     .filter((p: any) => p && p.id != null && +p.max > 0)
     .map((p: any) => ({
@@ -196,57 +227,59 @@ export async function markPaper(inp: MarkInput): Promise<MarkOutput> {
         needs: Array.isArray(x.needs) ? x.needs : undefined
       }))
     }));
-  const seen = new Set<string>();
-  const parts = scheme.filter((p) => !seen.has(normId(p.id)) && seen.add(normId(p.id)));
+  // a part that straddles two sections is listed twice: keep the fuller one
+  const byId = new Map<string, SchemePart>();
+  for (const p of scheme) {
+    const k = normId(p.id), old = byId.get(k);
+    if (!old || p.points.length > old.points.length) byId.set(k, old ? { ...p, max: Math.max(p.max, old.max) } : p);
+  }
+  const parts = [...byId.values()];
   if (!parts.length) throw new Error("No questions could be found in the mark scheme. Check that it is the right file.");
   const paper = {
     board: (sch.paper?.board in BOARD_RULES ? sch.paper.board : board) as Board | null,
     subject: sch.paper?.subject || undefined,
-    code: sch.paper?.code || idM.codes[0] || idP.codes[0] || undefined,
-    series: sch.paper?.series || idM.series || idP.series || undefined
+    code: idM.codes[0] || sch.paper?.code || idP.codes[0] || undefined,
+    series: idM.series || sch.paper?.series || idP.series || undefined
   };
-  const stated = idP.total || (Number.isInteger(+sch.paper?.total) && +sch.paper.total > 0 ? +sch.paper.total : null);
+  const stated = idP.total || idM.total || null;
   const rulesFinal = paper.board ? BOARD_RULES[paper.board] : rules;
 
   // 4. mark, and mark again blind, at the same time
-  const base = `BOARD: ${paper.board ? BOARD_NAME[paper.board] : "unknown"}\n\nBOARD RULES:\n${rulesFinal}\n\nMARK SCHEME:\n${msText.slice(0, 60000)}\n\nSTUDENT'S PAGES (labelled lines):\n${listing}`;
-  const gs = groups(parts);
+  // Each request carries only its own parts (with their scheme text), not the whole mark scheme.
+  const base = `BOARD: ${paper.board ? BOARD_NAME[paper.board] : "unknown"}\n\nBOARD RULES:\n${rulesFinal}\n\nSTUDENT'S PAGES (labelled lines):\n${listing}`;
+  const gs = groups(parts, 6);
   let done = 0;
-  const step = () => progress(`Marking point by point (${done} of ${gs.length + 1} markings done)`, 50 + Math.round((done / (gs.length + 1)) * 30));
+  const step = () => progress(`Marking point by point, twice (${done} of ${gs.length * 2} markings done)`, 50 + Math.round((done / (gs.length * 2)) * 32));
   step();
-  const firstP = pool(gs, 3, async (g) => {
-    const out = json(
-      await twice(() =>
-        ask({
-          system: MARK_SYS,
-          json: true,
-          messages: [{ role: "user", content: `${base}\n\nPARTS TO MARK (prepared from the scheme):\n${JSON.stringify(g)}\n\nMark these parts now. Return the JSON only.` }]
-        })
-      )
-    );
+  const jobs = gs.flatMap((g) => [{ g, blind: false }, { g, blind: true }]);
+  const outs = await pool(jobs, 6, async ({ g, blind }) => {
+    let out: any = null;
+    try {
+      out = await twice(async () => json(await ask({
+            system: blind ? SECOND_SYS : MARK_SYS,
+            json: true,
+            messages: [
+              {
+                role: "user",
+                content: blind
+                  ? `${base}\n\nPARTS (id, max and mark scheme):\n${JSON.stringify(g.map((p) => ({ id: p.id, max: p.max, any_of: p.any_of, scheme: p.scheme, points: p.points.map((x) => x.point) })))}\n\nRead each answer from the lines under that part's own printed question number. Mark every part now. Return the JSON only.`
+                  : `${base}\n\nPARTS TO MARK (prepared from the scheme, with the scheme's own words):\n${JSON.stringify(g)}\n\nA paper can repeat similar wording, so cite only the lines that sit under that part's own printed question number. Mark these parts now. Return the JSON only.`
+              }
+            ]
+          })
+        )
+      );
+    } catch (e) {
+      if (!blind) throw e; // the first marking is needed; a missing second marking is reported
+    }
     done++;
     step();
-    return Array.isArray(out.questions) ? out.questions : [];
+    return out;
   });
-  const secondP = twice(() =>
-    ask({
-      system: SECOND_SYS,
-      json: true,
-      messages: [
-        {
-          role: "user",
-          content: `${base}\n\nPARTS (id, max and scheme points):\n${JSON.stringify(parts.map((p) => ({ id: p.id, max: p.max, any_of: p.any_of, points: p.points.map((x) => x.point) })))}\n\nMark every part now. Return the JSON only.`
-        }
-      ]
-    })
-  )
-    .then((s) => {
-      done++;
-      step();
-      return json(s);
-    })
-    .catch(() => null);
-  const [first, second] = await Promise.all([firstP, secondP]);
+  const first = jobs.map((j, i) => (j.blind ? [] : Array.isArray(outs[i]?.questions) ? outs[i].questions : []));
+  const blindOuts = jobs.map((j, i) => (j.blind ? outs[i] : undefined)).filter((x) => x !== undefined);
+  const second: Record<string, any> | null = blindOuts.every((x) => !x) ? null : Object.assign({}, ...blindOuts.filter(Boolean));
+  if (blindOuts.some((x) => !x) && second) notes.push("Part of the second, independent marking did not finish, so some marks were not double-checked.");
   let raw: any[] = first.flat();
   if (!raw.length) throw new Error("No questions could be marked. Check the mark scheme and the answer pages.");
   let result = checkMarking(raw, parts, S.pages, stated);

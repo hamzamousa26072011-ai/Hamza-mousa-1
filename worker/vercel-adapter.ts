@@ -107,6 +107,15 @@ export async function runVercelHandler(
       if (!outHeaders.has("content-type")) res.setHeader("Content-Type", "application/json; charset=utf-8");
       return res.end(JSON.stringify(body));
     },
+    /** Sends a stream as the body as it is: the runtime relays it, with no work per chunk here. */
+    respondWith(body: ReadableStream<Uint8Array>) {
+      if (committed) return res;
+      committed = true;
+      ended = true;
+      writer.close().catch(() => {});
+      resolveResponse(new Response(body, { status: res.statusCode, headers: outHeaders }));
+      return res;
+    },
     flushHeaders() {
       commit();
     },

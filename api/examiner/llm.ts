@@ -1,5 +1,6 @@
 import { askNvidia, hasNvidiaImages, resolveNvidiaApiKey, streamNvidia } from "../_lib/nvidia";
 import { askWorkersAi } from "../_lib/workersAi";
+import { openStream } from "../_lib/robustStream";
 
 function getGeminiKey(): string {
   const k = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.API_KEY || "";
@@ -86,6 +87,40 @@ export default async function handler(req: any, res: any) {
       const cfPing = await askWorkersAi({ system, messages, maxTokens: 64, totalMs: 30000 });
       if (cfPing?.text) return res.status(200).json({ text: "OK", provider: "workers-ai", model: cfPing.model });
       return res.status(503).json({ error: "The AI marker is not answering right now." });
+    }
+
+    // Streamed answers: forwarded as they arrive, with quick failover between providers, so a
+    // long answer is never cut off by a timeout and a stalled model never holds the request.
+    if (stream) {
+      const out = await openStream({ system, messages, model, maxTokens, temperature: json ? 0.1 : 0.5, avoid: body.avoid });
+      if (out.ok === true) {
+        res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache, no-transform");
+        res.setHeader("X-Engez-Model", out.model);
+        if (typeof res.respondWith === "function") return res.respondWith(out.body);
+        const reader = out.body.getReader(); // plain Node servers: copy it across
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          res.write(value);
+        }
+        return res.end();
+      }
+      if (json) {
+        const failed = out as { why: string[]; quota: boolean };
+        const quota = failed.quota && hasNvidiaImages(messages);
+        return res.status(503).json({
+          error: quota
+            ? "The handwriting reader has used up today's free allowance, so handwritten pages cannot be read until it resets at midnight UTC. Typed answers can still be marked."
+            : "The AI marker did not answer. Please try again.",
+          reason: quota ? "quota" : "down",
+          detail: failed.why
+        });
+      }
+      res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+      res.write(`data: ${JSON.stringify({ text: buildAutonomousAnswer(system, messages) })}\n\n`);
+      res.write("data: [DONE]\n\n");
+      return res.end();
     }
 
     // 1. Primary: NVIDIA NIM API via server-side `nvidea` secret

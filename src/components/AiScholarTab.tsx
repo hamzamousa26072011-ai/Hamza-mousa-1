@@ -279,8 +279,14 @@ async function llm({ system, messages, cfg, stream, onToken, json, signal }: Llm
         if (j.error) {
           throw new Error(j.error);
         }
+        if (j.reset) {
+          // the server restarted this answer on another model
+          full = "";
+          continue;
+        }
         const t =
           j.text ||
+          (typeof j.response === "string" ? j.response : "") ||
           j.choices?.[0]?.delta?.content ||
           (j.type === "content_block_delta" ? j.delta?.text : "") ||
           "";
@@ -295,6 +301,7 @@ async function llm({ system, messages, cfg, stream, onToken, json, signal }: Llm
       }
     }
   }
+  if (json && !full.trim()) throw new Error("The marking service did not answer. Please try again.");
   return full;
 }
 
@@ -749,11 +756,15 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
       // The IGCSE paper marker: scheme first, point-by-point marking, a blind second marking,
       // checks against the papers, then highlights and side notes on the student's own pages.
       const { markPaper } = await import("../lib/igcse/marker");
+      const { askMarker } = await import("../lib/igcse/ask");
       const out = await markPaper({
         answerFiles,
         schemeFiles: markSchemeFiles,
         schemeText: msText,
-        ask: (o) => llm({ ...o, cfg: o.vision ? CONFIG.ocr : CONFIG.grade }),
+        ask: (o) => {
+          const cfg = o.vision ? CONFIG.ocr : CONFIG.grade;
+          return askMarker({ ...o, model: cfg.model, maxTokens: cfg.maxTokens });
+        },
         readImage: (img, label) => ocr({ img, hint: "" }, label),
         fonts: async () => {
           const get = (u: string) =>
