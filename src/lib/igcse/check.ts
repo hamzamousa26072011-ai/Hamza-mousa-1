@@ -279,7 +279,6 @@ export function checkMarking(raw: any[], scheme: SchemePart[], pages: StudentPag
     for (const e of part.errors || []) add(e.at, true, e.quote);
     part._green = toHits(sels, false, pages);
     part._red = toHits(sels, true, pages);
-    if (!blank && !part._green.length && !part._red.length) warnings.push(`${part.id}: nothing on the paper is highlighted for this answer`);
 
     // where the note should sit: level with the answer, else the question line, else the printed mark box
     const qs = part.question_at ? parsePlace(part.question_at, pages, part._page) : null;

@@ -1,7 +1,6 @@
 // Writes the marked PDF the way the IGCSE paper marker skill does (scripts/lib/annotate.mjs):
-// green and red highlights on the student's own writing, a side note beside each answer in an
-// added margin, the total on page 1 and a mark table at the end. Also writes the transcript.
-import { BlendMode, PDFDocument, PDFFont, PDFPage, degrees, rgb } from "pdf-lib";
+// a side note beside each answer in an added margin (no highlighting on the student's writing), the total on page 1 and a mark table at the end. Also writes the transcript.
+import { PDFDocument, PDFFont, PDFPage, degrees, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import type { Part, CheckResult } from "./check";
 import type { Source, StudentPage } from "./prepare";
@@ -9,8 +8,6 @@ import { BOARD_NAME, type Board } from "./prompts";
 
 const hex = (h: string) => rgb(...([1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number]));
 const C = {
-  green: hex("#9BE88F"),
-  red: hex("#FF9E9E"),
   okText: hex("#14703A"),
   badText: hex("#B3201B"),
   part: hex("#9A5B00"),
@@ -230,23 +227,6 @@ export async function annotate(inp: AnnotateInput): Promise<{ pdf: Uint8Array; t
     pg.drawRectangle({ x: P.wPt, y: 0, width: SW, height: H, color: C.paper });
     pg.drawLine({ start: { x: P.wPt, y: 0 }, end: { x: P.wPt, y: H }, thickness: 0.6, color: C.line });
 
-    // highlights: one band per run of words, multiplied so the ink stays readable
-    const seen = new Set<string>();
-    for (const q of Q)
-      for (const [set, col, nm] of [
-        [q._green, C.green, "g"],
-        [q._red, C.red, "r"]
-      ] as const)
-        for (const L of set)
-          if (L.page === P.n)
-            for (const r of L.rects) {
-              const k = nm + r.join();
-              if (seen.has(k)) continue;
-              seen.add(k);
-              const x0 = Math.max(0, r[0] - 2), y0 = Math.max(0, r[1] - 1.2), x1 = Math.min(P.wPt, r[2] + 2), y1 = Math.min(H, r[3] + 1.2);
-              pg.drawRectangle({ x: x0, y: H - y1, width: x1 - x0, height: y1 - y0, color: col, blendMode: BlendMode.Multiply });
-            }
-
     // notes: level with the answer, pushed apart so they never overlap
     const X = P.wPt + G, w = SW - G - 6, top = topOf(P.n), avail = H - 8;
     let cards: Card[] = Q.filter((q) => q._page === P.n)
@@ -288,11 +268,6 @@ export async function annotate(inp: AnnotateInput): Promise<{ pdf: Uint8Array; t
       pg.drawRectangle({ x: X, y: H - 10 - (top - 16), width: w, height: top - 16, color: C.white, borderColor: C.ink, borderWidth: 1 });
       text(pg, H, "TOTAL MARK", X + 9, 26, 8.5, bold, C.soft);
       text(pg, H, t, X + 9, 50, 21, bold, C.ink);
-      const lx = X + w - 82;
-      ([[C.green, "right"], [C.red, "wrong"]] as const).forEach(([c, s], i) => {
-        pg.drawRectangle({ x: lx, y: H - 30 - i * 14, width: 14, height: 9, color: c });
-        text(pg, H, s, lx + 19, 28.5 + i * 14, 8, reg, C.ink);
-      });
       if (checks.length)
         wrap(`Teacher to check: ${checks.join(", ")}`, bold, 7.6, w - 18)
           .slice(0, 2)

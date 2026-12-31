@@ -754,7 +754,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
       }
 
       // The IGCSE paper marker: scheme first, point-by-point marking, a blind second marking,
-      // checks against the papers, then highlights and side notes on the student's own pages.
+      // checks against the papers, then side notes on the student's own pages.
       const { markPaper } = await import("../lib/igcse/marker");
       const { askMarker } = await import("../lib/igcse/ask");
       const out = await markPaper({
@@ -1985,7 +1985,7 @@ export default function AiScholarTab({ themeMode = "dark" }: AiScholarTabProps) 
                     <div>
                       <h3>Your marked paper</h3>
                       <p>
-                        Green marks the student's words that earned a mark, red marks what is wrong. Every part has a
+                        Every part has a
                         note beside it with its mark, the scheme points and the correct answer. The total is on page 1
                         and a mark table is at the end.
                       </p>
