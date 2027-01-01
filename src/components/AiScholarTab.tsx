@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { Mic, MicOff, Sparkles, GraduationCap, Upload, FileText, Download } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -92,6 +92,50 @@ function fmt(t: any): string {
     .join("")
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*+/g, "");
+}
+
+/* ---------- Chat bubbles ----------
+   While an answer streams, its text lives outside React state, so only the one
+   bubble being written re-renders, at a steady pace, instead of the whole tab
+   re-rendering for every chunk the network delivers. */
+const liveAnswer = { text: "", shown: 0 };
+
+const AnswerText = React.memo(function AnswerText({ text }: { text: any }) {
+  const html = useMemo(() => fmt(text), [text]);
+  return <div dangerouslySetInnerHTML={{ __html: html }} />;
+});
+
+function StreamingAnswer({ scroller }: { scroller: React.RefObject<HTMLDivElement | null> }) {
+  const [shown, setShown] = useState("");
+
+  useEffect(() => {
+    let raf = 0;
+    let len = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const target = liveAnswer.text;
+      if (target.length < len) len = 0; // the server restarted the answer
+      if (len >= target.length || now - last < 32) return;
+      last = now;
+      // A few characters per frame, more when far behind, so bursts from the
+      // network come out as even typing and it never trails by long.
+      len = Math.min(target.length, len + Math.max(2, Math.ceil((target.length - len) / 6)));
+      liveAnswer.shown = len;
+      setShown(target.slice(0, len));
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  // Follow the text down, unless the reader has scrolled up to re-read.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight;
+  }, [shown, scroller]);
+
+  const html = useMemo(() => fmt(shown), [shown]);
+  return <div className="ex-live" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 /* ---------- Server-Side LLM call (streaming SSE + JSON supported) ---------- */
@@ -414,6 +458,7 @@ interface ChatItem {
   images?: string[];
   isError?: boolean;
   isLoading?: boolean;
+  isStreaming?: boolean;
 }
 
 export default function AiScholarTab({ themeMode = "dark", currentUser, onOpenAuthModal }: AiScholarTabProps) {
@@ -640,6 +685,9 @@ export default function AiScholarTab({ themeMode = "dark", currentUser, onOpenAu
     abortControllerRef.current = ctl;
 
     let acc = "";
+    let started = false;
+    liveAnswer.text = "";
+    liveAnswer.shown = 0;
     try {
       const apiMessages = currentHistory
         .slice(-20)
@@ -657,20 +705,29 @@ export default function AiScholarTab({ themeMode = "dark", currentUser, onOpenAu
         messages: apiMessages,
         onToken: (t) => {
           acc = t;
-          if (myGen === genRef.current) {
+          if (myGen !== genRef.current) return;
+          liveAnswer.text = t;
+          if (!started) {
+            // one state change swaps the dots for the live bubble
+            started = true;
             setChatHistory((prev) =>
               prev.map((item) =>
-                item.id === assistantMsgId ? { ...item, content: acc, isLoading: false } : item
+                item.id === assistantMsgId ? { ...item, isLoading: false, isStreaming: true } : item
               )
             );
           }
         }
       });
 
+      // let the typing finish before the finished answer replaces it
+      for (let i = 0; i < 40 && myGen === genRef.current && started && liveAnswer.shown < acc.length; i++) {
+        await new Promise((r) => setTimeout(r, 32));
+      }
+
       if (myGen === genRef.current) {
         setChatHistory((prev) =>
           prev.map((item) =>
-            item.id === assistantMsgId ? { ...item, content: acc, isLoading: false } : item
+            item.id === assistantMsgId ? { ...item, content: acc, isLoading: false, isStreaming: false } : item
           )
         );
       }
@@ -680,7 +737,7 @@ export default function AiScholarTab({ themeMode = "dark", currentUser, onOpenAu
           setChatHistory((prev) =>
             prev.map((item) =>
               item.id === assistantMsgId
-                ? { ...item, content: acc || "Stopped.", isLoading: false }
+                ? { ...item, content: acc || "Stopped.", isLoading: false, isStreaming: false }
                 : item
             )
           );
@@ -690,7 +747,7 @@ export default function AiScholarTab({ themeMode = "dark", currentUser, onOpenAu
           setChatHistory((prev) =>
             prev.map((item) =>
               item.id === assistantMsgId
-                ? { ...item, content: e.message || "Error occurred", isError: true, isLoading: false }
+                ? { ...item, content: e.message || "Error occurred", isError: true, isLoading: false, isStreaming: false }
                 : item
             )
           );
@@ -1762,8 +1819,10 @@ export default function AiScholarTab({ themeMode = "dark", currentUser, onOpenAu
                         </span>
                       ) : m.isError ? (
                         <p style={{ color: "var(--bad)" }}>{m.content}</p>
+                      ) : m.isStreaming ? (
+                        <StreamingAnswer scroller={msgsContainerRef} />
                       ) : (
-                        <div dangerouslySetInnerHTML={{ __html: fmt(m.content) }} />
+                        <AnswerText text={m.content} />
                       )}
                     </div>
                   )
