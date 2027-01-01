@@ -131,7 +131,9 @@ export async function askDeepSeek(opts: {
       messages: opts.messages,
       json: opts.json,
       maxTokens: opts.maxTokens,
-      timeoutMs: Math.max(opts.timeoutMs ?? 14000, 30000),
+      timeoutMs: 20000,
+      totalMs: 30000,
+      fast: true,
       temperature: opts.temperature,
     });
     if (nv?.text) return nv.text;

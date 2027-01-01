@@ -5,13 +5,16 @@
 // runtime relays it natively. All this file does is pick a provider that starts answering.
 // Stalls, empty answers and cut-off answers are noticed by the browser (src/lib/igcse/ask.ts),
 // which asks again with `avoid` naming the models that let it down.
-import { NVIDIA_CHAT_URL, hasNvidiaImages, normalizeNvidiaMessages, resolveNvidiaApiKey, selectNvidiaModels } from "./nvidia";
+import { NVIDIA_CHAT_URL, noThinking, hasNvidiaImages, normalizeNvidiaMessages, resolveNvidiaApiKey, selectNvidiaModels } from "./nvidia";
 import { GEMINI_CHAT_URL, geminiBody, resolveGeminiKey, selectGeminiModels } from "./gemini";
 import { openAiFetch, resolveOpenAiKey, selectOpenAiModels } from "./openai";
 import { WORKERS_AI_TEXT_MODELS, WORKERS_AI_VISION_MODELS, workersAiBinding } from "./workersAi";
 
 const OPEN_MS = 20000; // a provider that has not started answering by then is skipped
 const TOTAL_MS = 70000;
+// NVIDIA sometimes refuses every image for a while ("content safety screening is temporarily
+// unavailable"). When it says so, images skip NVIDIA for two minutes instead of asking each time.
+let nvidiaImagesDownUntil = 0;
 
 export interface RobustOptions {
   system?: string;
@@ -21,6 +24,8 @@ export interface RobustOptions {
   temperature?: number;
   /** Models the browser already tried without success in this job. */
   avoid?: string[];
+  /** Let the model think before it writes: slower, for the hardest jobs. */
+  think?: boolean;
 }
 
 export type Opened =
@@ -95,10 +100,13 @@ export async function openStream(opts: RobustOptions): Promise<Opened> {
               const r = await fetch(NVIDIA_CHAT_URL, {
                 method: "POST",
                 headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "text/event-stream" },
-                body: JSON.stringify({ model, messages, max_tokens: nvidia_max, temperature, stream: true }),
+                body: JSON.stringify({ model, messages, max_tokens: nvidia_max, temperature, stream: true, ...noThinking(model, !opts.think) }),
                 signal: ctl.signal
               });
-              if (!r.ok || !r.body) throw new Error(`HTTP ${r.status} ${(await r.text().catch(() => "")).slice(0, 120)}`);
+              if (!r.ok || !r.body) {
+                if (images && r.status === 503) nvidiaImagesDownUntil = Date.now() + 120000;
+                throw new Error(`HTTP ${r.status} ${(await r.text().catch(() => "")).slice(0, 120)}`);
+              }
               return r.body;
             } finally {
               clearTimeout(t); // once it has started, the stream is left alone
@@ -116,12 +124,12 @@ export async function openStream(opts: RobustOptions): Promise<Opened> {
         }
       }))
     : [];
-  // Page images go to Cloudflare first: it reads a page in a few seconds.
-  // Text goes to NVIDIA first, with one Cloudflare model next in line and the rest after.
-  // OpenAI leads for both; the others stand behind it.
+  // NVIDIA leads for both text and page images. The other services stand behind it and take
+  // over at once when NVIDIA refuses or does not start answering.
+  const nvImages = Date.now() < nvidiaImagesDownUntil ? [] : nvidia;
   let order: Source[] = images
-    ? [...openai, ...gemini.slice(0, 3), ...cf, ...gemini.slice(3), ...nvidia]
-    : [...openai, ...gemini.slice(0, 3), ...nvidia.slice(0, 1), ...cf.slice(0, 1), ...gemini.slice(3), ...nvidia.slice(1), ...cf.slice(1)];
+    ? [...nvImages, ...openai, ...gemini.slice(0, 3), ...cf, ...gemini.slice(3)]
+    : [...nvidia.slice(0, 1), ...openai, ...gemini.slice(0, 3), ...cf.slice(0, 1), ...nvidia.slice(1), ...gemini.slice(3), ...cf.slice(1)];
   const avoid = new Set(Array.isArray(opts.avoid) ? opts.avoid.map(String) : []);
   const fresh = order.filter((s) => !avoid.has(s.name));
   if (fresh.length) order = fresh;

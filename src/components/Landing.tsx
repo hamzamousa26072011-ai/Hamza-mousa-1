@@ -1,6 +1,6 @@
 import React from "react";
 import { motion } from "motion/react";
-import { ArrowRight, CalendarClock, ListChecks, GraduationCap, Timer, Users, CalendarCheck } from "lucide-react";
+import { ArrowRight, CalendarClock, ListChecks, GraduationCap, Timer, LayoutGrid, CalendarCheck } from "lucide-react";
 import EngezBrandLogo, { EngezWordmark } from "./EngezBrandLogo";
 import { EASE } from "../lib/motion";
 
@@ -22,7 +22,7 @@ const MORE = [
   { Icon: Timer, t: "Focus timer", d: "A flip clock with real paper lengths, a stopwatch and full screen mode." },
   { Icon: CalendarCheck, t: "Habits", d: "Tick small routines every day and rate your mood and sleep." },
   { Icon: GraduationCap, t: "AI tutor", d: "Ask anything, or send in a past paper and get it marked." },
-  { Icon: Users, t: "Study friends", d: "Share a 5-digit code and compare weekly focus time together." }
+  { Icon: LayoutGrid, t: "One calm overview", d: "Today's tasks, your next exam and your streak on a single page." }
 ];
 
 const rise = (i: number) => ({

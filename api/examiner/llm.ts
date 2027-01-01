@@ -84,14 +84,14 @@ export default async function handler(req: any, res: any) {
 
     if (typeof system === "string" && system.includes("Reply with OK")) {
       // Real ping, so the app only says "ready" when NVIDIA actually answers.
+      const ping = resolveNvidiaApiKey()
+        ? await askNvidia({ system, messages, maxTokens: 64, timeoutMs: 12000, totalMs: 15000, fast: true })
+        : null;
+      if (ping?.text) return res.status(200).json({ text: "OK", provider: "nvidia", model: ping.model });
       const oPing = await askOpenAi({ system, messages, maxTokens: 64, timeoutMs: 15000, totalMs: 20000 });
       if (oPing?.text) return res.status(200).json({ text: "OK", provider: gatewayKind(), model: oPing.model });
       const gPing = await askGemini({ system, messages, maxTokens: 64, timeoutMs: 15000, totalMs: 20000 });
       if (gPing?.text) return res.status(200).json({ text: "OK", provider: "gemini", model: gPing.model });
-      const ping = resolveNvidiaApiKey()
-        ? await askNvidia({ system, messages, maxTokens: 256, timeoutMs: 30000, totalMs: 45000 })
-        : null;
-      if (ping?.text) return res.status(200).json({ text: "OK", provider: "nvidia", model: ping.model });
       const cfPing = await askWorkersAi({ system, messages, maxTokens: 64, totalMs: 30000 });
       if (cfPing?.text) return res.status(200).json({ text: "OK", provider: "workers-ai", model: cfPing.model });
       return res.status(503).json({ error: "The AI marker is not answering right now." });
@@ -133,14 +133,7 @@ export default async function handler(req: any, res: any) {
       return res.end();
     }
 
-    // 1. Primary: OpenAI, with the worker secret `chatgpt`
-    const o = await askOpenAi({ system, messages, model, images: hasNvidiaImages(messages), maxTokens, temperature: json ? 0.1 : 0.5, timeoutMs: 45000, totalMs: 60000 });
-    if (o?.text) return res.status(200).json({ text: o.text, provider: gatewayKind(), model: o.model });
-    // 2. Gemini, with the worker secret `gemeni`
-    const g = await askGemini({ system, messages, model, maxTokens, json: !!json, temperature: json ? 0.1 : 0.5, timeoutMs: 45000, totalMs: 60000 });
-    if (g?.text) return res.status(200).json({ text: g.text, provider: "gemini", model: g.model });
-
-    // 2. NVIDIA NIM API via server-side `nvidea` secret
+    // 1. Primary: NVIDIA, with the worker secret `nvidea`
     const nvidiaKey = resolveNvidiaApiKey();
     const images = hasNvidiaImages(messages);
     const cfOnly = typeof model === "string" && model.startsWith("@cf/");
@@ -188,7 +181,14 @@ export default async function handler(req: any, res: any) {
       }
     }
 
-    // 2. Backup: Cloudflare Workers AI on the site's own account (reads images too)
+    // 2. OpenAI-style gateway (OpenRouter), when a key is set
+    const o = await askOpenAi({ system, messages, model, images: hasNvidiaImages(messages), maxTokens, temperature: json ? 0.1 : 0.5, timeoutMs: 45000, totalMs: 60000 });
+    if (o?.text) return res.status(200).json({ text: o.text, provider: gatewayKind(), model: o.model });
+    // 3. Gemini, when a key is set
+    const g = await askGemini({ system, messages, model, maxTokens, json: !!json, temperature: json ? 0.1 : 0.5, timeoutMs: 45000, totalMs: 60000 });
+    if (g?.text) return res.status(200).json({ text: g.text, provider: "gemini", model: g.model });
+
+    // 4. Backup: Cloudflare Workers AI on the site's own account (reads images too)
     const cf = await askWorkersAi({
       system,
       messages,

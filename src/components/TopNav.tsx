@@ -154,7 +154,7 @@ export default function TopNav({
                   />
                 )}
                 <Icon size={16} className="relative" />
-                <span className="relative max-xl:sr-only">{tab.label}</span>
+                <span className="relative max-lg:sr-only">{tab.label}</span>
                 {badge > 0 && (
                   <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-xs font-semibold text-on-accent tabular xl:static xl:ml-0.5">
                     {badge > 9 ? "9+" : badge}

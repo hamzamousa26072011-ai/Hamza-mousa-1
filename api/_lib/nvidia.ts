@@ -135,6 +135,10 @@ export function normalizeNvidiaMessages(system: string | undefined, messages: an
   return out;
 }
 
+/** Nemotron Ultra thinks before it writes. Short jobs (planner, pings) answer faster without it. */
+export const noThinking = (model: string, off?: boolean) =>
+  off && model.startsWith("nvidia/nemotron-3-ultra") ? { chat_template_kwargs: { enable_thinking: false } } : {};
+
 export function selectNvidiaModels(hasImages: boolean, requestedModel?: string): string[] {
   const env = typeof process !== "undefined" && process.env ? process.env : ({} as Record<string, string | undefined>);
   const base = hasImages ? NVIDIA_VISION_MODELS : NVIDIA_TEXT_MODELS;
@@ -198,6 +202,8 @@ export interface NvidiaCallOptions {
   /** Overall deadline across every model tried (ms). Default 110000. */
   totalMs?: number;
   model?: string;
+  /** Skip the model's thinking step: faster, for short simple jobs. */
+  fast?: boolean;
 }
 
 export async function askNvidia(opts: NvidiaCallOptions): Promise<{ text: string; model: string } | null> {
@@ -234,6 +240,7 @@ export async function askNvidia(opts: NvidiaCallOptions): Promise<{ text: string
             max_tokens: maxTokens,
             temperature,
             stream: false,
+            ...noThinking(model, opts.fast),
             ...(useJsonFormat ? { response_format: { type: "json_object" } } : {}),
           }),
           signal: AbortSignal.timeout(Math.min(timeoutMs, left)),

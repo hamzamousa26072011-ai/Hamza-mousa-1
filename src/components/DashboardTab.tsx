@@ -4,7 +4,7 @@ import {
   CalendarCheck,
   CalendarClock,
   ChevronRight,
-  Compass,
+  Timer,
   GraduationCap,
   ListChecks,
   Moon,
@@ -502,7 +502,7 @@ export default function DashboardTab({
               { id: "scholar", label: "Mark a past paper", icon: GraduationCap },
               { id: "countdown", label: "Exam countdown", icon: CalendarClock },
               { id: "habits", label: "Habit tracker", icon: CalendarCheck },
-              { id: "apps", label: "Study apps", icon: Compass },
+              { id: "focus", label: "Focus timer", icon: Timer },
             ].map((l) => {
               const Icon = l.icon;
               return (

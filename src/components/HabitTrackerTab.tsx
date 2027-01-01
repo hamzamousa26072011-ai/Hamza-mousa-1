@@ -472,12 +472,28 @@ export default function HabitTrackerTab({
       )}
 
       {/* 1. HABIT COMPLETION SUMMARY CHART (RECHARTS - LAST 7 DAYS TREND) */}
-      <HabitCompletionChart
-        habits={habits}
-        habitLogs={habitLogs}
-        themeMode={themeMode}
-      />
+      {habits.length > 0 && (
+        <HabitCompletionChart
+          habits={habits}
+          habitLogs={habitLogs}
+          themeMode={themeMode}
+        />
+      )}
 
+      {habits.length === 0 ? (
+        <div className="rounded-2xl border border-line bg-card elevation-surface px-6 py-12 text-center">
+          <h2 className="text-base font-semibold text-ink">No habits yet</h2>
+          <p className="mx-auto mt-1.5 max-w-sm text-sm text-ink-3">Start with one small routine, such as 20 minutes of revision before dinner. Your grid and streak appear once you add it.</p>
+          <button
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover"
+          >
+            Add your first habit
+          </button>
+        </div>
+      ) : (
+        <>
       {/* PERIOD SUMMARY METRICS */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="rounded-2xl border bg-card border-line elevation-surface p-4 flex flex-col justify-between">
@@ -1168,6 +1184,8 @@ export default function HabitTrackerTab({
             </table>
           </div>
         </div>
+      )}
+        </>
       )}
 
       {/* =========================================================================

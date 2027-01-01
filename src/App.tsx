@@ -74,7 +74,6 @@ import { pageVariants } from "./lib/motion";
 import Celebration from "./components/Celebration";
 import DashboardTab from "./components/DashboardTab";
 import DailyPlannerTab from "./components/DailyPlannerTab";
-import StudyAppsTab from "./components/StudyAppsTab";
 import FocusTab, { StopwatchLap } from "./components/FocusTab";
 import SettingsTab from "./components/SettingsTab";
 import MobileBottomNav from "./components/MobileBottomNav";
@@ -82,7 +81,6 @@ import SecurityLockdownModal from "./components/SecurityLockdownModal";
 import PrivacyPolicyModal from "./components/PrivacyPolicyModal";
 import { DomainDnsModal } from "./components/DomainDnsModal";
 import { ExamCountdownTab } from "./components/ExamCountdownTab";
-import FriendsTab from "./components/FriendsTab";
 import Landing from "./components/Landing";
 import { ExamItem, FriendItem, FriendRequestItem, FriendGroup, FriendGroupMember } from "./types";
 import { pauseSoundscape } from "./lib/ambientSoundscapes";
@@ -2307,30 +2305,6 @@ export default function App() {
             themeMode={settings.themeMode}
           />
         );
-      case "friends":
-        return (
-          <FriendsTab
-            currentUser={currentUser}
-            friends={friends}
-            setFriends={setFriends}
-            friendRequests={friendRequests}
-            setFriendRequests={setFriendRequests}
-            friendUsername={friendUsername}
-            setFriendUsername={setFriendUsername}
-            inviteCode={fiveDigitCode || inviteCode}
-            setInviteCode={setInviteCode}
-            fiveDigitCode={fiveDigitCode}
-            setFiveDigitCode={setFiveDigitCode}
-            friendGroups={friendGroups}
-            setFriendGroups={setFriendGroups}
-            focusMinutesThisWeek={focusMinutesThisWeek}
-            totalFocusMinutes={totalFocusMinutes}
-            onRecordMinute={handleRecordFocusMinute}
-            userStreak={streak}
-            focusModeActive={focusModeActive}
-            themeMode={settings.themeMode}
-          />
-        );
       case "habits":
         return (
           <HabitTrackerTab
@@ -2384,20 +2358,6 @@ export default function App() {
             onResetStopwatch={handleResetStopwatch}
             onLapStopwatch={handleLapStopwatch}
             onClearStopwatchLaps={handleClearStopwatchLaps}
-          />
-        );
-      case "apps":
-        return (
-          <StudyAppsTab
-            apps={apps}
-            onAddApp={handleAddApp}
-            onEditApp={handleEditApp}
-            onDeleteApp={handleDeleteApp}
-            themeMode={settings.themeMode}
-            currentUser={currentUser}
-            appSavedNotice={appSavedNotice}
-            onResetDefaults={handleResetDefaultApps}
-            onOpenLoginModal={handleOpenAuthModal}
           />
         );
       case "settings":

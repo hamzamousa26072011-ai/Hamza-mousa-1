@@ -100,8 +100,8 @@ export default function UserGuideModal({
     {
       id: "countdown",
       badge: "Step 1 of 4",
-      title: "Exams and study friends",
-      subtitle: "Keep track of every paper and stay accountable with the people you study with.",
+      title: "Exams",
+      subtitle: "Keep track of every paper and know exactly how long you have left.",
       icon: CalendarClock,
       accentColor: "#1F7A4C",
       points: [
@@ -112,10 +112,6 @@ export default function UserGuideModal({
         {
           title: "Urgency at a glance",
           desc: "Each card shows the days, hours and minutes left, and its color grows more urgent as the paper gets closer."
-        },
-        {
-          title: "Friends and rooms",
-          desc: "Share your 5-digit code, then compare weekly study time on a leaderboard."
         }
       ],
       preview: (

@@ -22,6 +22,7 @@ export default async function handler(req: any, res: any) {
       json: true,
       maxTokens: 400,
       timeoutMs: 12000,
+      fast: true,
       messages: [
         {
           role: "user",

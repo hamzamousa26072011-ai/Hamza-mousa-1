@@ -938,41 +938,6 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
         }
         actions={
           <>
-            <div role="tablist" aria-label="Exams or friends" className="inline-flex rounded-xl border border-line bg-well p-0.5">
-              {(
-                [
-                  { id: "exams", label: "My exams", Icon: CalendarClock, count: exams.length },
-                  { id: "friends", label: "Friends", Icon: Users, count: friends.length },
-                ] as const
-              ).map(({ id, label, Icon, count }) => {
-                const active = activeSubView === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setActiveSubView(id)}
-                    className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] border px-3.5 text-[13px] font-medium transition-colors duration-150 ${
-                      active ? "border-line-strong bg-raised text-ink elevation-control" : "border-transparent text-ink-3 hover:text-ink-2"
-                    }`}
-                  >
-                    <Icon size={14} />
-                    {label}
-                    {count > 0 && <span className="tabular text-xs text-ink-3">{count}</span>}
-                    {id === "friends" && pendingRequests.length > 0 && (
-                      <span
-                        className="grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-xs font-medium text-on-accent"
-                        title={`${pendingRequests.length} pending friend request${pendingRequests.length > 1 ? "s" : ""}`}
-                      >
-                        {pendingRequests.length}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
             {activeSubView === "exams" && (
               <>
                 <select
@@ -986,16 +951,6 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                   <option value="pinned">Pinned only</option>
                   <option value="completed">Past and completed</option>
                 </select>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveSubView("friends")}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-[13px] font-medium text-ink-2 transition-colors duration-150 hover:bg-well hover:text-ink"
-                  title="Add a study buddy and compare focus scores"
-                >
-                  <UserPlus size={14} />
-                  Add a friend
-                </button>
 
                 <button
                   type="button"
@@ -1050,11 +1005,12 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
       {activeSubView === "exams" && (
         <div className="space-y-6 animate-in fade-in duration-200">
           
+          {exams.length > 0 && (
           <div className="p-3 sm:p-4 rounded-3xl border bg-card border-line elevation-surface transition">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <span className={`text-xs font-mono font-bold uppercase tracking-wider ${isLight ? "text-ink-2" : "text-accent-text"}`}>
-                  Urgency Spectrum:
+                  Time left
                 </span>
                 {selectedUrgencyTier && (
                   <button
@@ -1087,6 +1043,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
               </div>
             </div>
           </div>
+          )}
 
           {/* EXAM CARDS GRID */}
           {filteredExams.length === 0 ? (
@@ -1104,13 +1061,13 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                   {selectedUrgencyTier 
                     ? "No exams in this urgency tier" 
                     : examFilter === "all" 
-                    ? "No Exam Countdowns Yet" 
+                    ? "No exams yet" 
                     : `No ${examFilter} exams found`}
                 </h3>
                 <p className={`text-xs sm:text-sm font-sans mt-1 ${isLight ? "text-ink-3" : "text-ink-3"}`}>
                   {selectedUrgencyTier 
                     ? "Try selecting another urgency range or show all exams." 
-                    : "Stay ahead of your academic season. Track every paper with customized urgency timers, alerts, and target grades."}
+                    : "Add each paper once and its countdown starts here."}
                 </p>
               </div>
               {selectedUrgencyTier ? (
@@ -1147,7 +1104,7 @@ export const ExamCountdownTab: React.FC<ExamCountdownTabProps> = ({
                   className="px-5 py-2.5 rounded-xl text-xs font-bold bg-accent hover:bg-accent-hover text-on-accent elevation-control transition inline-flex items-center gap-2 cursor-pointer"
                 >
                   <Plus size={16} />
-                  <span>Create Your First Exam</span>
+                  <span>Add your first exam</span>
                 </button>
               )}
             </div>

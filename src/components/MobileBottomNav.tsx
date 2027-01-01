@@ -21,7 +21,7 @@ interface MobileBottomNavProps {
 }
 
 /** The four places used most on a phone, plus a More sheet for the rest. */
-const DOCK_IDS = ["dashboard", "planner", "focus", "scholar"];
+const DOCK_IDS = ["dashboard", "planner", "countdown", "focus", "scholar"];
 
 export default function MobileBottomNav({
   currentTab,
